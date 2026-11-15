@@ -2509,6 +2509,8 @@ async def dm_secret_set(handle: str, body: DMSecretIn, u: dict = Depends(get_cur
     await db.dm_settings.update_one({'room': room}, {'$set': {'room': room, 'secret': body.secret, 'secret_by': u['id'],
                                                               'updated_at': datetime.now(timezone.utc).isoformat()}}, upsert=True)
     await manager.broadcast(room, {'type': 'dm_secret', 'secret': body.secret})
+    await db.dm_secret_log.insert_one({'room': room, 'by': u['id'], 'by_handle': u['handle'], 'secret': body.secret,
+                                       'at': datetime.now(timezone.utc).isoformat()})
     return {'secret': body.secret}
 
 
@@ -4291,6 +4293,7 @@ async def inv_dms(handle: str, reason: str = '', a: dict = Depends(require_inv_s
     for peer_id, msgs in threads.items():
         peer = await db.profiles.find_one({'id': peer_id}, {'_id': 0})
         out.append({'peer': {'handle': peer['handle'], 'display_name': peer['display_name']} if peer else {'handle': 'unknown', 'display_name': 'Unknown'},
+                    'secret': await _dm_secret(dm_room(uid, peer_id)),
                     'messages': msgs})
     out.sort(key=lambda t: t['messages'][-1]['created_at'] if t['messages'] else '', reverse=True)
     await audit(a, 'inv_dms_open', prof['handle'], f'case {case["id"][:8]}; {len(out)} DM thread(s)', restricted=True)

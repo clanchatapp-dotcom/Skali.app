@@ -2406,10 +2406,11 @@ async def dm_threads(u: dict = Depends(get_current_user)):
             continue
         room = dm_room(u['id'], oid)
         since = await read_marker('dm', room, u['id'])
+        secret = await _dm_secret(room)
         seen[oid] = {'user': {'id': prof['id'], 'handle': prof['handle'],
                               'display_name': prof['display_name'], 'avatar_url': prof.get('avatar_url'), 'role': effective_role(prof), 'account_type': acct_type(prof), 'account_nsfw': is_adult_account(prof), 'nickname': await nickname_for(u['id'], prof['id'])},
-                     'last': ('🎤 Voice message' if m.get('media_type') == 'audio' else '📷 Photo' if m.get('media_url') else dec(m['content_enc'])[:80]), 'created_at': m['created_at'],
-                     'mine': m['sender_id'] == u['id'],
+                     'last': 'Secret chat' if secret else ('🎤 Voice message' if m.get('media_type') == 'audio' else '📷 Photo' if m.get('media_url') else dec(m['content_enc'])[:80]), 'created_at': m['created_at'],
+                     'mine': False if secret else m['sender_id'] == u['id'], 'secret': secret,
                      'unread': await dm_unread_count(room, u['id'], since)}
     return list(seen.values())
 

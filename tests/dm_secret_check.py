@@ -19,6 +19,7 @@ with TestClient(server.app) as c:
     print('A sees', c.get(f'/api/dms/{hb}/secret', headers=A).json())
     c.post(f'/api/dms/{hb}', json={'text': 'private'}, headers=A); print('secret push', pushes[-1][1:])
     c.post(f'/api/dms/{ha}', json={'text': 'back'}, headers=B); print('secret push other way', pushes[-1][1:])
+    print('A thread list', [(t['last'], t['secret']) for t in c.get('/api/dms', headers=A).json()])
     c.post(f'/api/dms/{hb}/secret', json={'secret': False}, headers=A)
     c.post(f'/api/dms/{hb}', json={'text': 'open again'}, headers=A); print('after off', pushes[-1][1:])
     c.portal.call(lambda: server.client.drop_database('dm_secret_check'))

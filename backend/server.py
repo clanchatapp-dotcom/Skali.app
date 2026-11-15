@@ -2475,8 +2475,40 @@ async def _store_and_deliver_dm(sender: dict, other: dict, *, text: str, media_u
     await manager.broadcast(room, {'type': 'dm', 'message': msg})
     if other['id'] != sender['id'] and not silent:
         preview = '🎤 Voice message' if media_type == 'audio' else ('📷 Photo' if media_url else (text or '')[:100])
-        await push_to_user(other['id'], f"#{sender['handle']}", preview, {'url': f"/messages/{sender['handle']}"})
+        if await _dm_secret(room):
+            await push_to_user(other['id'], 'Skali', 'Someone sent you a message', {'url': '/messages'})
+        else:
+            await push_to_user(other['id'], f"#{sender['handle']}", preview, {'url': f"/messages/{sender['handle']}"})
     return msg
+
+
+async def _dm_secret(room: str) -> bool:
+    return bool((await db.dm_settings.find_one({'room': room}, {'_id': 0, 'secret': 1}) or {}).get('secret'))
+
+
+class DMSecretIn(BaseModel):
+    secret: bool
+
+
+@app.get('/api/dms/{handle}/secret')
+async def dm_secret_get(handle: str, u: dict = Depends(get_current_user)):
+    other = await db.profiles.find_one({'handle': handle}, {'_id': 0, 'id': 1})
+    if not other:
+        raise HTTPException(404, 'User not found')
+    return {'secret': await _dm_secret(dm_room(u['id'], other['id']))}
+
+
+@app.post('/api/dms/{handle}/secret')
+async def dm_secret_set(handle: str, body: DMSecretIn, u: dict = Depends(get_current_user)):
+    """Secret chat: either person can switch it; while on, push alerts hide the sender and text."""
+    other = await db.profiles.find_one({'handle': handle}, {'_id': 0, 'id': 1})
+    if not other:
+        raise HTTPException(404, 'User not found')
+    room = dm_room(u['id'], other['id'])
+    await db.dm_settings.update_one({'room': room}, {'$set': {'room': room, 'secret': body.secret, 'secret_by': u['id'],
+                                                              'updated_at': datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    await manager.broadcast(room, {'type': 'dm_secret', 'secret': body.secret})
+    return {'secret': body.secret}
 
 
 @app.post('/api/dms/{handle}')

@@ -8,6 +8,7 @@ import RoleBadge from '../components/RoleBadge'
 import AdultBadge from '../components/AdultBadge'
 import AccountBadge from '../components/AccountBadge'
 import AvatarMenu from '../components/AvatarMenu'
+import SecretChatToggle from '../components/SecretChatToggle'
 import ActivityPill from '../components/ActivityPill'
 import ReportDialog from '../components/ReportDialog'
 import { DownloadButton, SpoilerCover } from '../components/MediaTools'
@@ -2699,6 +2700,7 @@ export default function Messages() {
                           <button type="button" onClick={() => doSend({ silent: true })} data-testid="send-silent-btn" className="w-full flex items-center gap-3 px-4 py-3 text-left text-sm text-slate-100 hover:bg-white/5 border-t border-edge">
                             <BellOff className="h-4 w-4 text-slate-400" /> Send silently
                           </button>
+                          {handle && <SecretChatToggle handle={handle} />}
                         </div>
                       </>
                     )}

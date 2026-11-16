@@ -193,3 +193,4 @@ repo (android/ + all root files), re-implemented the feature in canonical `/app/
 - Tabs: Feed (posts tagged NSFW + all posts from adult accounts) and Creators (adult accounts).
 - Regular feed, reels and interests feed now exclude NSFW posts and ALL posts from adult accounts.
 - Endpoints: GET /api/nsfw/status, POST /api/nsfw/pin, POST /api/nsfw/unlock, GET /api/nsfw/feed, GET /api/nsfw/creators (X-NSFW-Session header). Collections nsfw_pins, nsfw_sessions. Test: tests/nsfw_check.py
+- Update: only adult creators' Tier 3 (Inner Circle) posts + NSFW-tagged posts go to the NSFW section; their Tier 1/2 posts show in normal feeds. 'Forgot code' request (POST /api/nsfw/reset-request) notifies Super/Co-admins (activity + push); Admin > Code resets tab (GET /api/admin/nsfw-resets); Super admin-only reset (POST /api/admin/nsfw-resets/{handle}/reset).

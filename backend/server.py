@@ -1119,7 +1119,7 @@ async def interests_feed(u: dict = Depends(get_current_user)):
     out = []
     adult_ids = await adult_author_ids()
     async for p in db.posts.find({'tier': 'public', 'tags': {'$in': keys}}).sort('created_at', -1).limit(80):
-        if p.get('nsfw') or p['author_id'] in adult_ids:
+        if in_adult_section(p, adult_ids):
             continue
         if p['author_id'] != u['id'] and await is_blocked_between(u['id'], p['author_id']):
             continue
@@ -1627,7 +1627,7 @@ async def feed(scope: str = 'general', u: dict = Depends(get_current_user)):
     async for p in db.posts.find(q).sort('created_at', -1).limit(150):
         if p['author_id'] in hidden and p['author_id'] != u['id']:
             continue  # muted or blocked
-        if p.get('nsfw') or p['author_id'] in adult_ids:
+        if in_adult_section(p, adult_ids):
             continue  # adult content lives only in the PIN-locked NSFW section (web)
         if p['author_id'] != u['id']:
             if hide_ai and p.get('ai_label', 'none') != 'none':
@@ -1647,7 +1647,7 @@ async def reels(u: dict = Depends(get_current_user)):
     adult_ids = await adult_author_ids()
     out = []
     async for p in db.posts.find({'media_type': 'video', 'media_url': {'$ne': None}}).sort('created_at', -1).limit(150):
-        if p.get('nsfw') or p['author_id'] in adult_ids:
+        if in_adult_section(p, adult_ids):
             continue
         if await can_view(u['id'], p):
             out.append(await post_out(p, u['id']))
@@ -1664,6 +1664,11 @@ NSFW_SESSION_MIN = 30
 
 async def adult_author_ids() -> set:
     return {p['id'] async for p in db.profiles.find({'$or': [{'account_nsfw': True}, {'creator_type': 'adult'}]}, {'_id': 0, 'id': 1})}
+
+
+def in_adult_section(p: dict, adult_ids: set) -> bool:
+    # NSFW-tagged posts, plus adult creators' Tier 3 (Inner Circle) posts; their Tier 1/2 posts stay in normal feeds.
+    return bool(p.get('nsfw')) or (p['author_id'] in adult_ids and p.get('tier') == 'inner')
 
 
 class NsfwPinIn(BaseModel):
@@ -1692,6 +1697,7 @@ async def nsfw_status(u: dict = Depends(get_current_user)):
     rec = await db.nsfw_pins.find_one({'user_id': u['id']}, {'_id': 0})
     now = datetime.now(timezone.utc).isoformat()
     return {'eligible': is_age_verified_adult(u), 'has_pin': bool(rec),
+            'reset_pending': bool(await db.nsfw_reset_requests.find_one({'user_id': u['id'], 'status': 'pending'})),
             'locked_until': rec.get('locked_until') if rec and (rec.get('locked_until') or '') > now else None}
 
 
@@ -1744,7 +1750,7 @@ async def nsfw_feed(u: dict = Depends(require_nsfw_session)):
     adult_ids = await adult_author_ids()
     hidden = await hidden_author_ids(u['id'])
     out = []
-    async for p in db.posts.find({'$or': [{'nsfw': True}, {'author_id': {'$in': list(adult_ids)}}]}).sort('created_at', -1).limit(150):
+    async for p in db.posts.find({'$or': [{'nsfw': True}, {'author_id': {'$in': list(adult_ids)}, 'tier': 'inner'}]}).sort('created_at', -1).limit(150):
         if p['author_id'] in hidden and p['author_id'] != u['id']:
             continue
         if await can_view(u['id'], p):
@@ -1765,6 +1771,25 @@ async def nsfw_creators(u: dict = Depends(require_nsfw_session)):
         if len(out) >= 100:
             break
     return out
+
+
+@app.post('/api/nsfw/reset-request')
+async def nsfw_reset_request(u: dict = Depends(get_current_user)):
+    """Forgot code: asks Super admins / Co-admins to reset it."""
+    _require_adult(u)
+    if not await db.nsfw_pins.find_one({'user_id': u['id']}):
+        raise HTTPException(400, 'You have no code yet. Create one instead.')
+    if await db.nsfw_reset_requests.find_one({'user_id': u['id'], 'status': 'pending'}):
+        return {'ok': True, 'status': 'pending'}
+    await db.nsfw_reset_requests.insert_one({'id': str(uuid.uuid4()), 'user_id': u['id'], 'handle': u['handle'],
+                                             'display_name': u.get('display_name'), 'status': 'pending',
+                                             'created_at': datetime.now(timezone.utc).isoformat()})
+    async for p in db.profiles.find({}, {'_id': 0}):
+        if effective_role(p) in FULL_ADMIN_ROLES:
+            await add_activity(p['id'], 'admin', u, 'requested an adult section code reset')
+            await push_to_user(p['id'], 'Code reset request', f"#{u['handle']} asked for an adult section code reset", {'url': '/admin'})
+    return {'ok': True, 'status': 'pending'}
+
 
 
 class WallPost(BaseModel):
@@ -3498,6 +3523,26 @@ async def require_super(u: dict = Depends(get_current_user)) -> dict:
     if effective_role(u) == 'super_admin':
         return u
     raise HTTPException(403, 'Super admin access required')
+
+
+@app.get('/api/admin/nsfw-resets')
+async def admin_nsfw_resets(a: dict = Depends(require_full_admin)):
+    return [r async for r in db.nsfw_reset_requests.find({'status': 'pending'}, {'_id': 0}).sort('created_at', -1).limit(200)]
+
+
+@app.post('/api/admin/nsfw-resets/{handle}/reset')
+async def admin_nsfw_reset(handle: str, a: dict = Depends(require_super)):
+    """Super admin wipes a user's adult section code; they create a new one next visit."""
+    prof = await db.profiles.find_one({'handle': handle.lstrip('#@')}, {'_id': 0})
+    if not prof:
+        raise HTTPException(404, 'User not found')
+    await db.nsfw_pins.delete_one({'user_id': prof['id']})
+    await db.nsfw_sessions.delete_many({'user_id': prof['id']})
+    await db.nsfw_reset_requests.update_many({'user_id': prof['id'], 'status': 'pending'},
+                                             {'$set': {'status': 'done', 'done_by': a['handle'], 'done_at': datetime.now(timezone.utc).isoformat()}})
+    await add_activity(prof['id'], 'admin', a, 'reset your adult section code. Create a new one next time you open it.')
+    await audit(a, 'nsfw_code_reset', prof['handle'], 'adult section code reset')
+    return {'ok': True}
 
 
 def _ban_guard(admin: dict):

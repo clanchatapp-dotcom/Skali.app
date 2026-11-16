@@ -66,6 +66,13 @@ export default function NsfwGate({ onUnlocked }: { onUnlocked: (token: string) =
         <button onClick={() => { setMode(mode === 'change' ? 'enter' : 'change'); setErr(''); setMsg(''); setPin('') }} data-testid="nsfw-change-code-toggle"
           className="w-full text-xs text-slate-400 hover:text-white flex items-center justify-center gap-1"><KeyRound className="h-3 w-3" />{mode === 'change' ? 'Back to unlock' : 'Change code'}</button>
       )}
+      {status.has_pin && (
+        <button onClick={() => run(async () => { await api.nsfwResetRequest(); setMsg('Reset requested. An admin will reset your code.'); load() })}
+          disabled={busy || status.reset_pending} data-testid="nsfw-request-reset"
+          className="w-full text-xs text-slate-500 hover:text-white disabled:opacity-60">
+          {status.reset_pending ? 'Code reset requested' : 'Forgot your code? Request a reset'}
+        </button>
+      )}
       {err && <p className="text-sm text-rose-400 text-center" data-testid="nsfw-gate-error">{err}</p>}
       {msg && <p className="text-sm text-emerald-400 text-center" data-testid="nsfw-gate-msg">{msg}</p>}
     </div>

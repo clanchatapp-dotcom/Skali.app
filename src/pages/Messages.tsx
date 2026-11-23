@@ -158,7 +158,7 @@ export default function Messages() {
         try {
           const d = JSON.parse(ev.data)
 
-          if (d.type === 'dm_secret') {
+          if (d.type === 'dm_secret' && secretChat) {
             setSecretOn(!!d.secret)
             if (d.secret) setMsgs(p => p.map(m => ({ ...m, allow_save: false })))
           }

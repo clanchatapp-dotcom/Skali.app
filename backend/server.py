@@ -3333,7 +3333,8 @@ async def push_to_user(user_id: str, title: str, body: str, data: Optional[dict]
                     token=tk,
                     notification=messaging.Notification(title=title, body=body),
                     data={k: str(v) for k, v in (data or {}).items()},
-                    android=messaging.AndroidConfig(priority='high')))
+                    android=messaging.AndroidConfig(priority='high'),
+                    apns=messaging.APNSConfig(payload=messaging.APNSPayload(aps=messaging.Aps(sound='default')))))
             except Exception as se:
                 # Drop tokens FCM reports as unregistered so the table stays clean.
                 if 'Unregistered' in type(se).__name__ or 'NotRegistered' in str(se):

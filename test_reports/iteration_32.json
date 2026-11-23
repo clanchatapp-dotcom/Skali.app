@@ -1,0 +1,22 @@
+{
+  "summary": "Secret chat as a separate second conversation: in-process FastAPI TestClient pytest suite (throwaway DB TEST_secret_chat_sep, temp JWT secret/DM_ENC_KEY, fake push, can_dm/inner_perm patched) -> 8/8 pass. Verified: secret msgs only in ?secret=true history and never in normal history (both directions, both users); normal msgs never in secret; thread list has 2 threads per person (secret: last='Secret chat', mine=false, no secret text leaked; normal: real preview); push for secret = ('Skali','Someone sent you a message') with url '/messages', normal push unchanged ('#handle', text); secret media allow_save forced false (image+audio) while normal media keeps allow_save=true; scheduled secret DM stores secret=true and _scheduled_dm_worker delivers it into secret room only (status sent, anonymous push); WS ?secret=1 receives only secret msgs, without it only normal; /api/unread and per-thread unread count rooms separately (2 normal + 1 secret = 3, reading only secret leaves 2); admin investigations DMs (super_admin + PIN + inv session) return secret messages with secret=true; 404/400/401 checks. Frontend: Messages.tsx, ConversationInfo.tsx, lib/api.ts served 200 by vite, preview URL loads with no vite-error-overlay and no page errors (login screen; UI flows not testable without Supabase keys).",
+  "backend_issues": {"critical": [], "minor": [
+    {"endpoint": "GET /api/dms, GET /api/dms/{handle}", "issue": "Legacy: rooms previously switched to secret via the old toggle (dm_settings.secret) now appear as normal threads with a real last-message preview, because thread secret-ness now comes only from the per-message 'secret' field. Old messages were never stored with secret=true, so they stay in the normal chat. Expected under the new model; worth telling the user."},
+    {"endpoint": "POST /api/dms/{handle}/secret (legacy)", "issue": "Still broadcasts a 'dm_secret' WS event to the normal room. Messages.tsx line 161 still handles it with setSecretOn(true), so if anything calls the old endpoint the normal chat would show the lock/secret state. Nothing in the UI calls it now, so impact is low."}
+  ]},
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/backend/tests/test_secret_chat_separation.py", "/app/test_reports/pytest/secret_chat_sep.xml"],
+  "action_items": ["Optional: decide whether legacy dm_settings.secret rooms should still be shown as secret, or just tell the user that older 'secret' chats are now normal chats", "Optional: ignore the 'dm_secret' WS event in Messages.tsx for the normal room"],
+  "critical_code_review_comments": [
+    "The secret scope is a module-level global (dmSecretScope) that is set during render in Messages.tsx. It works because Messages resets it on unmount and every DM call goes through dmQ(), but it is fragile: any other component that calls dmHistory/dmSend while Messages is mounted with ?secret=1 would hit the secret room.",
+    "tsc --noEmit shows type errors that were already there ('handle' does not exist on type User, CallModal props) in Messages.tsx/ConversationInfo.tsx. Vite does not type-check, so nothing breaks at runtime.",
+    "Thread list rows use key={t.user.id}. This is fine because each box is filtered to secret or normal, but it would clash if both lists were ever rendered together."
+  ],
+  "updated_files": ["/app/backend/tests/test_secret_chat_separation.py"],
+  "success_rate": {"backend": "100% (8/8)", "frontend": "compile/load check 100%; UI flows not tested (no Supabase keys)"},
+  "test_credentials": "/app/memory/test_credentials.md missing; used self-signed HS256 JWTs in-process as instructed",
+  "seed_data_creation": "None in real DB. Throwaway DB TEST_secret_chat_sep was created and dropped (verified it's gone).",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python -m pytest tests/test_secret_chat_separation.py -n 0 -W ignore. It must run serially (-n 0) because it sets env vars before importing server. New users get a support-bot welcome DM (1 unread), so the unread test uses a baseline. Browser login is impossible (no Supabase keys)."
+}

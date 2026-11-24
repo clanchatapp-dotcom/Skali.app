@@ -1,0 +1,27 @@
+{
+  "summary": "Checked the backend side of iOS push in-process with FastAPI TestClient, a throwaway DB (ios_push_check_tmp, dropped afterwards), and firebase_admin messaging.send / _init_fcm patched so messages were captured instead of sent to Google. All 16 checks passed. Registering an iOS token works and is idempotent. push_to_user builds a Message with an APNS block (aps.sound=default), the android high-priority block, the notification title/body and stringified data. A normal DM pushes '#<handle>' with the text. A secret DM pushes 'Skali' / 'Someone sent you a message' and does not include the text. The frontend module pushNotifications.ts returns HTTP 200 from the Vite dev server, calls registerPush(token.value, Capacitor.getPlatform()) and sends 'ios' through the Capacitor flow. Real delivery to an iPhone and the APNs setup on the Firebase side could not be tested here.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "push_call_ring_to_user (server.py ~3347)", "issue": "Incoming-call ring push sends data only with an android block and no apns block (no content-available, no alert, no VoIP/PushKit). iOS will not wake the app or show anything for it, so incoming calls will not ring on a locked or closed iPhone. This is outside the reported bug but affects iOS."}
+    ]
+  },
+  "frontend_issues": {"ui_bugs": [], "integration_issues": [], "design_issues": []},
+  "test_report_links": ["/app/tests/ios_push_check.py"],
+  "action_items": [
+    "Optional: give push_call_ring_to_user an iOS path: an APNSConfig with an alert or content-available, or PushKit/CallKit for VoIP.",
+    "Manual check outside this environment: make sure an APNs auth key (.p8) is uploaded in Firebase Console > Cloud Messaging for the iOS app. Without it FCM accepts the send but nothing reaches the iPhone.",
+    "Note: App.entitlements hardcodes aps-environment=production. That is fine for TestFlight/App Store, but an Xcode debug install would need 'development'."
+  ],
+  "critical_code_review_comments": [
+    "push_to_user calls the synchronous messaging.send inside an async function, which blocks the event loop on every token. Consider asyncio.to_thread or send_each.",
+    "Cleanup of dead tokens matches on type name 'Unregistered' or the text 'NotRegistered'. messaging.UnregisteredError is caught that way; using isinstance would be more robust.",
+    "The iOS registration flow sits inside configureAndroidPush, which is misleadingly named but works."
+  ],
+  "updated_files": ["/app/tests/ios_push_check.py"],
+  "success_rate": {"backend": "100% (16/16)", "frontend": "100% (module compile check)"},
+  "seed_data_creation": "None in the real DB; throwaway DB ios_push_check_tmp created and dropped",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: cd /app/backend && python /app/tests/ios_push_check.py. It patches firebase_admin.messaging.send and server._init_fcm and uses temp SUPABASE_JWT_SECRET, DM_ENC_KEY and DB_NAME."
+}

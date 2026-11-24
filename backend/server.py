@@ -3410,6 +3410,7 @@ async def push_register(body: PushRegister, u: dict = Depends(get_current_user))
         {'user_id': u['id'], 'token': tok},
         {'$set': {'user_id': u['id'], 'token': tok, 'platform': body.platform or 'android', 'updated_at': now}},
         upsert=True)
+    await db.push_diag.delete_one({'user_id': u['id'], 'platform': body.platform or 'android'})
     return {'ok': True}
 
 
@@ -3432,7 +3433,8 @@ async def push_test(u: dict = Depends(get_current_user)):
     devices = [d async for d in db.device_tokens.find({'user_id': u['id']}, {'_id': 0})]
     diag = [d async for d in db.push_diag.find({'user_id': u['id']}, {'_id': 0, 'user_id': 0})]
     if not _init_fcm():
-        return {'server_ready': False, 'devices': [], 'device_errors': diag}
+        return {'server_ready': False, 'device_errors': diag,
+                'devices': [{'platform': d.get('platform'), 'ok': None, 'updated_at': d.get('updated_at')} for d in devices]}
     from firebase_admin import messaging
     out = []
     for d in devices:

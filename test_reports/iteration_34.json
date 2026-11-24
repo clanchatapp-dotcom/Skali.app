@@ -1,0 +1,39 @@
+{
+  "summary": "Tested the push diagnostics endpoints in-process with FastAPI TestClient (temp JWT secret, throwaway DB push_diag_check_tmp, dropped afterwards, firebase_admin messaging.send mocked): 19/19 pass. The iteration_33 regression (tests/ios_push_check.py) still passes 16/16. Static checks: Info.plist is a valid plist, CFBundleURLTypes has the iOS Google scheme, UIBackgroundModes includes remote-notification, and capacitor.config.ts has the PushNotifications.presentationOptions setting. nativeGoogle.ts passes iOSClientId on ios. All 5 frontend modules return HTTP 200 from the vite dev server. CRITICAL finding: PushTestCard was added to src/pages/settings.tsx (lowercase), but App.tsx imports './pages/Settings', which is a separate file, src/pages/Settings.tsx. The /settings route therefore renders a page without the 'Send test' card, so users can never see the push test button.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "/api/push/test", "issue": "When the server has no Firebase credentials, devices is always [] even if tokens are registered. The user cannot tell whether the phone ever registered. Suggest returning the registered platforms/updated_at with ok:null."},
+      {"endpoint": "/api/push/register", "issue": "A successful registration does not clear the stale push_diag error for that platform, so an old 'permission denied' still shows after the user fixes it. Suggest deleting push_diag {user_id, platform} on successful register."},
+      {"endpoint": "/api/push/test", "issue": "Tokens that fail as Unregistered are not removed (push_to_user does remove them). This is acceptable for diagnostics, but the behaviour differs between the two."},
+      {"endpoint": "/api/push/test, push_to_user", "issue": "firebase messaging.send is synchronous and runs inside an async handler, so it blocks the event loop for each device. Consider asyncio.to_thread."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Settings page / PushTestCard", "issue": "PushTestCard is only in src/pages/settings.tsx. App.tsx line 22 imports './pages/Settings', which resolves to the different file src/pages/Settings.tsx (512 lines, no PushTestCard). Vite confirmed this: it resolves /src/pages/Settings.tsx, which contains 0 references to PushTestCard. The test button never appears in the app.", "selector": "[data-testid='push-test-card']", "priority": "HIGH"}
+    ],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": ["/app/tests/push_diag_check.py", "/app/tests/ios_push_check.py"],
+  "action_items": [
+    "Render <PushTestCard /> in src/pages/Settings.tsx (the file App.tsx actually routes to, Notifications section near line 391), or make App.tsx import the intended file. Also remove or merge the duplicate settings.tsx/Settings.tsx pair: names that differ only in case break on case-insensitive filesystems (macOS CI for iOS builds) and cause TS1261.",
+    "Optional: on successful /api/push/register, clear the push_diag row for that platform so old errors stop showing",
+    "Optional: when server_ready is false, still list the registered devices in /api/push/test"
+  ],
+  "critical_code_review_comments": [
+    "src/pages/settings.tsx and src/pages/Settings.tsx both exist. On macOS (the iOS CI runner uses the default case-insensitive APFS) only one of them can exist in a checkout, so which file gets built is unpredictable. This is a real risk for the TestFlight build.",
+    "tsc errors: TS1261 casing conflict, and settings.tsx line 311 'is_admin' does not exist on type User. Both predate this change.",
+    "iOS: ios/App/App/capacitor.config.json does not have presentationOptions yet. It is fine because CI runs 'npx cap sync ios', which regenerates the file before the build.",
+    "AppDelegate imports GoogleSignIn, which is available as a transitive dependency of CapgoCapacitorSocialLogin (GoogleSignIn ~> 9.0.0). GIDSignIn.handle(url) is correct.",
+    "The Supabase Google provider must list the iOS client ID 286762294730-rra0pps3gja241c5ci01jfi8cj09kg8j... as an authorized client ID, otherwise signInWithIdToken rejects the token audience. Not verifiable here."
+  ],
+  "updated_files": ["/app/tests/push_diag_check.py"],
+  "success_rate": {"backend": "100% (19/19 new + 16/16 regression)", "frontend": "Static/compile checks pass; PushTestCard is not reachable in the UI (wrong Settings file)"},
+  "seed_data_creation": "None. Used throwaway DB push_diag_check_tmp, dropped at end.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Run: python tests/push_diag_check.py (19 checks) and tests/ios_push_check.py (16 checks). After the fix, check that /src/pages/Settings.tsx (served by vite) references PushTestCard. A real iPhone was not tested.",
+  "rca of the issue": "The /settings route uses Settings.tsx (capital S). The change was made in the lowercase duplicate settings.tsx, which is not imported anywhere, so the diagnostics UI is dead code."
+}

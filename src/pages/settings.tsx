@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react'
-import PushTestCard from '../components/PushTestCard'
 import { useNavigate } from 'react-router-dom'
 import { Settings as SettingsIcon, ShieldCheck, MessageCircle, LogOut, Trash2, Loader2, Check, Plus, User as UserIcon, AlertTriangle, Lock, Flame, Sparkles, MessageSquare, Swords, Pill, Eye, KeyRound, Sun, Moon, Type, Bell, Users2, ChevronRight, Palette } from 'lucide-react'
 import { api } from '../lib/api'
@@ -302,7 +301,7 @@ export default function Settings() {
   )
 
   const notificationsSection = (
-    <><SectionTitle title="Notifications" description="Choose which activity notifications you receive." /><section className="bg-panel border border-edge rounded-2xl p-5"><div className="divide-y divide-edge/60">{NP_ITEMS.map(({ key, label, desc }) => <div key={key} className="flex items-center gap-3 py-3.5"><div className="flex-1 min-w-0"><div className="font-medium">{label}</div><div className="text-xs text-slate-500">{desc}</div></div>{saving === 'np:' + key && <Loader2 className="h-4 w-4 animate-spin text-slate-500" />}<Toggle on={!!np[key]} onChange={v => setNotif(key, v)} /></div>)}</div></section><PushTestCard /></>
+    <><SectionTitle title="Notifications" description="Choose which activity notifications you receive." /><section className="bg-panel border border-edge rounded-2xl p-5"><div className="divide-y divide-edge/60">{NP_ITEMS.map(({ key, label, desc }) => <div key={key} className="flex items-center gap-3 py-3.5"><div className="flex-1 min-w-0"><div className="font-medium">{label}</div><div className="text-xs text-slate-500">{desc}</div></div>{saving === 'np:' + key && <Loader2 className="h-4 w-4 animate-spin text-slate-500" />}<Toggle on={!!np[key]} onChange={v => setNotif(key, v)} /></div>)}</div></section></>
   )
 
   const accountSection = (

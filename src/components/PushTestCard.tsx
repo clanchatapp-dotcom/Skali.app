@@ -33,7 +33,7 @@ export default function PushTestCard() {
           {res.server_ready && res.devices.length === 0 && <p className="text-amber-300" data-testid="push-test-no-devices">No phone is registered for push on this account yet. Open the app on your phone and allow notifications.</p>}
           {res.devices.map((d: any, i: number) => (
             <p key={i} className={d.ok ? 'text-emerald-400' : 'text-rose-400'} data-testid={`push-test-device-${i}`}>
-              {d.platform || 'device'}: {d.ok ? 'sent - check your phone' : d.error}
+              {d.platform || 'device'}: {d.ok ? 'sent - check your phone' : d.ok === null ? 'registered' : d.error}
             </p>
           ))}
           {res.device_errors?.map((d: any, i: number) => (

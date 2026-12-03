@@ -3327,6 +3327,12 @@ async def push_to_user(user_id: str, title: str, body: str, data: Optional[dict]
     try:
         from firebase_admin import messaging
         tokens = [d['token'] async for d in db.device_tokens.find({'user_id': user_id})]
+        try:
+            # iPhone app-icon badge = unread DMs + group messages + activity.
+            c = await unread({'id': user_id})
+            badge = c['total'] + c['activity']
+        except Exception:
+            badge = None
         for tk in tokens:
             try:
                 messaging.send(messaging.Message(
@@ -3334,7 +3340,7 @@ async def push_to_user(user_id: str, title: str, body: str, data: Optional[dict]
                     notification=messaging.Notification(title=title, body=body),
                     data={k: str(v) for k, v in (data or {}).items()},
                     android=messaging.AndroidConfig(priority='high'),
-                    apns=messaging.APNSConfig(payload=messaging.APNSPayload(aps=messaging.Aps(sound='default')))))
+                    apns=messaging.APNSConfig(payload=messaging.APNSPayload(aps=messaging.Aps(sound='default', badge=badge)))))
             except Exception as se:
                 # Drop tokens FCM reports as unregistered so the table stays clean.
                 if 'Unregistered' in type(se).__name__ or 'NotRegistered' in str(se):

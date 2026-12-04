@@ -20,9 +20,27 @@ export const supabase = createClient(url, anonKey, {
 })
 
 // Web Google sign-in -> redirects the browser to Google, returns to /auth/callback
+const VERIFIER_BACKUP = 'skali:pkce-verifier'
+const verifierKey = () => `${(supabase.auth as any).storageKey}-code-verifier`
+
 export async function signInGoogleWeb() {
-  return supabase.auth.signInWithOAuth({
+  // A stale saved session gets wiped on return, and supabase-js wipes the PKCE verifier with it.
+  await supabase.auth.signOut({ scope: 'local' }).catch(() => {})
+  const res = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: `${window.location.origin}/auth/callback` },
+    options: { redirectTo: `${window.location.origin}/auth/callback`, skipBrowserRedirect: true },
   })
+  const v = localStorage.getItem(verifierKey())
+  if (v) sessionStorage.setItem(VERIFIER_BACKUP, v)
+  if (res.data?.url) window.location.assign(res.data.url)
+  return res
 }
+
+// Put the verifier back if anything cleared it while the user was at Google.
+export async function restorePkceVerifier() {
+  await supabase.auth.getSession().catch(() => {})  // let startup session recovery finish first
+  const backup = sessionStorage.getItem(VERIFIER_BACKUP)
+  if (backup && !localStorage.getItem(verifierKey())) localStorage.setItem(verifierKey(), backup)
+}
+
+export const clearPkceBackup = () => sessionStorage.removeItem(VERIFIER_BACKUP)

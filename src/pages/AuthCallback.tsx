@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase'
+import { supabase, restorePkceVerifier, clearPkceBackup } from '../lib/supabase'
 import { setToken } from '../lib/api'
 import { useAuth } from '../lib/auth'
 
@@ -13,7 +13,8 @@ const inflight = new Map<string, ReturnType<typeof supabase.auth.exchangeCodeFor
 function exchangeOnce(code: string) {
   let p = inflight.get(code)
   if (!p) {
-    p = supabase.auth.exchangeCodeForSession(code)
+    p = restorePkceVerifier().then(() => supabase.auth.exchangeCodeForSession(code))
+    p.finally(clearPkceBackup).catch(() => {})
     inflight.set(code, p)
   }
   return p

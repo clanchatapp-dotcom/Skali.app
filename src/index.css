@@ -380,3 +380,24 @@ html.light .glass { background: rgb(255 255 255 / .8); }
   html.skali-web main .bg-ink\/80,
   html.skali-web main .bg-ink\/95 { background-color: rgb(var(--ink) / .55); }
 }
+
+/* New app look (all screens: phones, apps and web): deep indigo + violet, from the 2026-12 mockups. */
+html:not(.light) {
+  --ink: 9 8 31;
+  --panel: 20 18 54;
+  --panel2: 28 25 72;
+  --edge: 50 43 116;
+  --brand: 99 72 255;
+  --brand-600: 86 58 242;
+  --brand-700: 72 46 222;
+  --fg: 236 236 252;
+  --glow1: rgba(99, 72, 255, .30);
+  --glow2: rgba(56, 92, 255, .18);
+}
+html:not(.light) body {
+  background:
+    radial-gradient(900px 520px at 10% -10%, var(--glow1) 0%, transparent 60%),
+    radial-gradient(700px 460px at 100% 0%, var(--glow2) 0%, transparent 55%),
+    radial-gradient(700px 460px at 60% 110%, rgba(124, 58, 237, .16) 0%, transparent 60%),
+    rgb(var(--ink));
+}

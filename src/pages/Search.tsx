@@ -1,3 +1,4 @@
+import MobileAppBar from '../components/MobileAppBar'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -52,6 +53,7 @@ export default function Search() {
   return (
     <div>
       <div className="sticky top-0 z-30 bg-ink/80 backdrop-blur border-b border-edge px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+        <MobileAppBar />
         <h1 className="font-extrabold text-2xl mb-3">Find</h1>
 
         {/* Tabs: Discover (search) vs Choices (opt-in discovery) */}

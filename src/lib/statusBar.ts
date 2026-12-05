@@ -25,7 +25,7 @@ export async function initStatusBar() {
 export async function setStatusBarTheme(light: boolean) {
   if (!isNativeAndroid()) return
   try {
-    await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#050507' })
+    await StatusBar.setBackgroundColor({ color: light ? '#ffffff' : '#09081f' })
     await StatusBar.setStyle({ style: light ? Style.Light : Style.Dark })
   } catch { /* ignore */ }
 }

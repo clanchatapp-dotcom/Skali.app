@@ -134,7 +134,7 @@ export default function Profile() {
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* Compact profile summary */}
       <section className="border-b border-edge bg-ink webd:lg:bg-transparent webd:lg:border-b-0">
-        <div className="hidden webd:lg:block relative mx-4 mt-4 h-48 rounded-[22px] overflow-hidden ring-1 ring-brand/30" data-testid="web-profile-cover">
+        <div className="relative mx-3 mt-3 h-28 webd:lg:mx-4 webd:lg:mt-4 webd:lg:h-48 rounded-[22px] overflow-hidden ring-1 ring-brand/30" data-testid="web-profile-cover">
           <img src={COVER_ART} alt="" className="h-full w-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-[rgb(var(--ink))] via-transparent to-transparent" />
         </div>

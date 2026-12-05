@@ -657,16 +657,17 @@ export default function Layout() {
             </div>
             <button onClick={openComposer} data-testid="create-sheet-post"
               className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl hover:bg-white/5 text-left text-white">
-              <PenSquare className="h-5 w-5 text-brand" />
+              <span className="h-11 w-11 rounded-xl bg-brand/20 border border-brand/40 grid place-items-center shrink-0 shadow-[0_0_18px_-6px_rgb(var(--brand))]"><PenSquare className="h-5 w-5 text-brand" /></span>
               <span><span className="block font-medium">Create post</span><span className="block text-xs text-slate-500">Text, photos, voice, tags and audience</span></span>
             </button>
             {isNative && (
               <button onClick={() => { setCreateOpen(false); setLiveStory(true) }} data-testid="create-sheet-live-story"
                 className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl hover:bg-white/5 text-left text-white">
-                <Radio className="h-5 w-5 text-rose-400" />
+                <span className="h-11 w-11 rounded-xl bg-rose-500/15 border border-rose-500/40 grid place-items-center shrink-0 shadow-[0_0_18px_-6px_rgb(244_63_94)]"><Radio className="h-5 w-5 text-rose-400" /></span>
                 <span><span className="block font-medium">Go Live</span><span className="block text-xs text-slate-500">Live to your story ring — like Insta Live</span></span>
               </button>
             )}
+            <button onClick={() => setCreateOpen(false)} data-testid="create-sheet-cancel" className="mt-2 w-full py-3 rounded-xl border border-edge bg-white/5 font-semibold text-slate-200 hover:bg-white/10">Cancel</button>
           </div>
         </div>
       )}

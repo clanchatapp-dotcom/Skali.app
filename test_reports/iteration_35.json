@@ -1,0 +1,24 @@
+{
+  "summary": "Frontend-only verification of the Google PKCE verifier fix on preview (served app is /app/src via root vite, NOT /app/frontend/src). All requested flows pass. (1) Login: clicking Continue with Google clears a stale local session, writes localStorage 'sb-ixahrtibbpjruggivjik-auth-token-code-verifier' and an identical sessionStorage 'skali:pkce-verifier' backup, then navigates to /auth/v1/authorize with code_challenge + code_challenge_method=s256 + redirect_to=<origin>/auth/callback (request intercepted, Google never reached). (2) Bug repro: with a stale expired session (bogus refresh_token) + backup on /auth/callback?code=fake-code, the client did a refresh_token call (which failed and wiped the verifier), and then the mocked POST token?grant_type=pkce carried code_verifier == backup value in BOTH variants: with and without a localStorage verifier. The screen showed 'Could not complete sign-in: invalid flow state...' (mocked 400), not the 'PKCE code verifier not found' text. (3) sessionStorage backup is removed after the attempt (and the verifier/stale session are gone too). (4) Normal path with no stale session (localStorage verifier only, or both) still sends the correct code_verifier. (5) Control: with no verifier anywhere, the 'PKCE code verifier not found' message still shows as expected, so the error surfacing still works. (6) Login page renders with Google button, email/password form and Create one link. git diff shows only src/lib/supabase.ts and src/pages/AuthCallback.tsx changed; Login.tsx and auth.tsx are untouched.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": []
+  },
+  "test_report_links": [],
+  "action_items": [],
+  "critical_code_review_comments": [
+    "The sessionStorage backup only lives in one tab. If the OAuth return opens in a new tab or window (for example some Android app or custom-tab handoffs), the backup is missing. Then only the pre-click signOut({scope:'local'}) protects the verifier. This is acceptable, but consider also backing up to a short-lived cookie or a second localStorage key that _removeSession does not touch, for full robustness.",
+    "In auth-js 2.109, _signOut skips _removeSession if /logout returns a non-401/403/404 error, for example a 5xx or a network failure. In that case the stale session survives the click and the sessionStorage backup is the only safeguard. This is fine, just noting it.",
+    "Calling signOut({scope:'local'}) when the user has a VALID session also revokes that session server-side (local scope). This is expected because the user is re-signing-in.",
+    "/app/frontend/src/lib/supabase.ts and /app/frontend/src/pages/AuthCallback.tsx are stale, unserved copies without the fix. They could mislead future agents; the live code is /app/src."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped per request)", "frontend": "100%"},
+  "seed_data_creation": "None. Only browser storage in the test browser was touched; no real Google sign-in was done and Supabase /authorize and /token?grant_type=pkce were intercepted via page.route.",
+  "retest_needed": false,
+  "should_main_agent_self_test": false,
+  "context_for_next_testing_agent": "The live web app is /app/src (root package.json: vite --port 3000); /app/frontend/src is a stale copy. Do not use wait_until='networkidle' because the Vite HMR socket keeps it from ever finishing; use domcontentloaded plus a wait. To test: seed localStorage on /terms, then goto /auth/callback?code=fake. Mock https://ixahrtibbpjruggivjik.supabase.co/auth/v1/token?grant_type=pkce and read code_verifier from the post body. The stored verifier is a JSON-quoted string.",
+  "rca of the issue": "Confirmed: a stale session on the callback page triggers a refresh_token call during client init. It fails, and _removeSession then deletes '<storageKey>-code-verifier'. Mitigation verified: restorePkceVerifier awaits getSession (init completes), then copies the sessionStorage backup back into localStorage before exchangeCodeForSession. The pre-click local signOut prevents the stale-session case for flows started after deploy. Not reachable: real Google consent and production skaliapp.com, which were not tested by design."
+}

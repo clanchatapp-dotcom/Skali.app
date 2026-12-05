@@ -532,7 +532,7 @@ export default function Layout() {
       {/* Trending rail */}
 
       <aside className="hidden xl:block w-72 webd:xl:w-80 shrink-0 p-4 webd:xl:pl-0 webd:xl:space-y-4">
-        {!isNative && <div className="hidden webd:xl:block"><CommunityList title="Suggested Groups" testId="web-suggested-groups" /></div>}
+        {!isNative && !location.pathname.startsWith('/groups') && <div className="hidden webd:xl:block"><CommunityList title="Suggested Groups" testId="web-suggested-groups" /></div>}
         <div className="bg-panel border border-edge rounded-2xl p-4 sticky top-4">
 
           <div className="flex items-center gap-2 font-semibold mb-3">

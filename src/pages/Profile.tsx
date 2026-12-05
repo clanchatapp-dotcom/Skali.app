@@ -189,7 +189,7 @@ export default function Profile() {
             </button>
           </div>
 
-          {p.bio && <p className="mt-2 text-xs text-slate-300 line-clamp-2">{p.bio}</p>}
+          {p.bio && <p className="mt-2 text-xs text-slate-300 line-clamp-2 webd:lg:hidden">{p.bio}</p>}
 
           {p.creator_safety_flag && !p.is_self && (
             <div className="mt-2 text-xs bg-orange-500/10 border border-orange-500/40 text-orange-200 rounded-lg px-2.5 py-1.5">

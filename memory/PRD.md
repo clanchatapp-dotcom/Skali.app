@@ -201,3 +201,7 @@ repo (android/ + all root files), re-implemented the feature in canonical `/app/
 - 2026-12 iOS case-clash fix: src/pages/settings.tsx (unused, older) overwrote Settings.tsx on macOS (case-insensitive) checkouts -> iOS app had old Settings page. Renamed to src/pages/settings_legacy.tsx (pushed 0b6b2eb; iOS run 47175375805 success, uploaded). Other clashes only in unused frontend/ and skali-app/ copies.
 - 2026-12 iOS badge: push_to_user sets aps.badge = unread total+activity (via unread()); AppDelegate clears badge on becomeActive. tests/badge_check.py.
 - 2026-12 web Google PKCE fix: auth-js _removeSession wipes code-verifier when stale session refresh fails on /auth/callback. signInGoogleWeb now local signOut first + sessionStorage backup 'skali:pkce-verifier'; AuthCallback restores before exchange. testing_agent iteration_35 all pass.
+
+## 2026-12 — Web desktop redesign (website only, >=1024px)
+- html.skali-web (main.tsx, non-native) + Tailwind variant webd:. Indigo/violet glass theme (index.css bottom), glass sidebar, DesktopTopBar (tabs/search/bell/avatar), right rail Suggested Groups (interest communities, shared store useCommunities), Find: Popular Interests tiles + Suggested People, Groups: Trending Groups, Connections: Find People card, Profile: nebula cover + About/Friends/Photos panels.
+- New endpoints: GET /api/discover/interests, /api/discover/people, /api/users/{handle}/about. Phones/native unchanged. Testing iteration_37 (5 defects fixed after).

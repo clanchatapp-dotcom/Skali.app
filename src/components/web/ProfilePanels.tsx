@@ -18,11 +18,11 @@ export function ProfileLeft({ p }: { p: any }) {
           <div className="flex items-center gap-2"><AtSign className="h-4 w-4" />#{p.handle}</div>
           {joined && <div className="flex items-center gap-2"><CalendarDays className="h-4 w-4" />Joined {joined}</div>}
         </div>
-        {p.interests?.length > 0 && (
+        {(about?.interests || p.interests)?.length > 0 && (
           <>
             <h3 className="font-semibold mt-4 mb-2">Interests</h3>
             <div className="flex flex-wrap gap-1.5">
-              {p.interests.map((i: string) => (
+              {(about?.interests || p.interests).map((i: string) => (
                 <Link key={i} to={`/interest/${encodeURIComponent(i)}`} className="px-2.5 py-1 rounded-lg text-xs border border-brand/40 bg-brand/10 hover:bg-brand/20 capitalize">{i}</Link>
               ))}
             </div>

@@ -20,9 +20,9 @@ function PopularInterests() {
               {art && <img src={art} alt="" className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />}
               <div className="absolute inset-0 bg-gradient-to-t from-[#0b0a24] via-[#0b0a24]/30 to-transparent" />
               <Link to={`/interest/${encodeURIComponent(c.name)}`} className="absolute inset-0" aria-label={c.name} />
-              <div className="absolute left-3 bottom-2.5 right-12 pointer-events-none">
-                <div className="font-semibold capitalize truncate">{c.name}</div>
-                <div className="text-[11px] text-slate-300">{fmtCount(c.people)} {c.people === 1 ? "person" : "people"}</div>
+              <div className="absolute left-3 bottom-2.5 right-12 pointer-events-none !text-white">
+                <div className="font-semibold capitalize truncate !text-white">{c.name}</div>
+                <div className="text-[11px] !text-slate-200">{fmtCount(c.people)} {c.people === 1 ? "person" : "people"}</div>
               </div>
               <button onClick={() => toggle(c)} data-testid={`web-interest-join-${c.key}`} aria-label={c.following ? 'Leave' : 'Join'}
                 className={`absolute right-2 bottom-2 h-7 w-7 rounded-full grid place-items-center ${c.following ? 'bg-white/20 text-white' : 'bg-brand text-white'}`}>

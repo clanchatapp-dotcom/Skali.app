@@ -1331,7 +1331,7 @@ async def discover_people(u: dict = Depends(get_current_user)):
     mine = {_norm_interest(x) for x in (u.get('interests') or [])}
     picks = []
     async for p in db.profiles.find({'id': {'$nin': list(followed | {u['id']})}}, {'_id': 0}).sort('created_at', -1).limit(200):
-        if p.get('suspended') or p.get('is_support_bot') or await is_blocked_between(u['id'], p['id']) or await adult_minor_barrier(u['id'], p['id']):
+        if p.get('suspended') or p['id'] == BOT_ID or await is_blocked_between(u['id'], p['id']) or await adult_minor_barrier(u['id'], p['id']):
             continue
         shared = len(mine & {_norm_interest(x) for x in (p.get('interests') or [])})
         picks.append((shared, p))
@@ -1342,17 +1342,19 @@ async def discover_people(u: dict = Depends(get_current_user)):
 @app.get('/api/users/{handle}/about')
 async def user_about(handle: str, u: dict = Depends(get_current_user)):
     """Profile side panels: join date + mutual-follow friends."""
-    prof = await db.profiles.find_one({'handle': handle}, {'_id': 0})
+    prof = await resolve_profile(handle)
     if not prof or (prof['id'] != u['id'] and (await is_blocked_between(u['id'], prof['id']) or await adult_minor_barrier(u['id'], prof['id']))):
         raise HTTPException(404, 'User not found')
     following = {f['target_id'] async for f in db.follows.find({'follower_id': prof['id'], 'status': 'approved'}, {'_id': 0, 'target_id': 1})}
     friend_ids = [f['follower_id'] async for f in db.follows.find({'target_id': prof['id'], 'status': 'approved', 'follower_id': {'$in': list(following)}}, {'_id': 0, 'follower_id': 1})]
+    visible = [fid for fid in friend_ids if not await is_blocked_between(u['id'], fid)]
     friends = []
-    for fid in friend_ids[:12]:
+    for fid in visible[:12]:
         fp = await db.profiles.find_one({'id': fid}, {'_id': 0})
-        if fp and not await is_blocked_between(u['id'], fid):
+        if fp:
             friends.append({'handle': fp['handle'], 'display_name': fp.get('display_name'), 'avatar_url': fp.get('avatar_url'), 'id': fid})
-    return {'joined': prof.get('created_at'), 'friends_count': len(friend_ids), 'friends': friends}
+    # Interests are already public via /api/interests/{name}/people.
+    return {'joined': prof.get('created_at'), 'friends_count': len(visible), 'friends': friends, 'interests': prof.get('interests') or []}
 
 
 @app.get('/api/users/{handle}')

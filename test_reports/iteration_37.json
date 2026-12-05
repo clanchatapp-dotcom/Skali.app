@@ -1,0 +1,46 @@
+{
+  "summary": "Tested the web desktop redesign at 1600x900 (plus 390x844 phone and the html.light theme) and the 3 new backend endpoints. Backend: 7 of 7 pytest checks pass. Frontend: these work — the skali-web class, the indigo theme, the glass sidebar, the top bar (tabs show which page is active, search goes to /search?q=, bell goes to /activity, avatar goes to own profile), the Suggested Groups Join/Joined toggle (it calls POST/DELETE /api/interests and keeps its state), the Find panels (6 tiles whose images load, Join + becomes a check, the Suggested People follow button turns into a check and calls POST /api/follow), the Connections Find People card leading to /search, the profile cover/About/Friends/Photos panels with Follow/Message and the MEDIA/WALL/BOARDS/AUDIO tabs still there, the two-pane Messages page with no page overflow, and the profile scrolling inside one area only. On phones the layout is unchanged: no top bar, no side panels, bottom nav visible. Found 5 defects: Suggested Groups is not hidden on /groups; the Skali support bot appears in Suggested People; other users' profiles never show interest chips; the two copies of the interest list on /search fall out of sync; in light theme the tile labels can't be read.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/discover/people", "issue": "The support bot (skali_support / 'Skali Team') is returned as a suggestion. The filter checks p.get('is_support_bot'), but that field is only added later by public_profile (prof['id']==BOT_ID) and is never stored on the profile document. Fix: also skip when p['id'] == BOT_ID."},
+      {"endpoint": "GET /api/users/{handle}", "issue": "public_profile returns 'interests' only for your own profile, so the About Me interest chips never show on other users' profiles (confirmed: demosarah's response has no interests key, even though demo users have interests). Either add interests to the response for others (if privacy allows) or have /about return them."},
+      {"endpoint": "GET /api/users/{handle}/about", "issue": "Looks the user up with find_one({'handle': handle}) instead of resolve_profile, so old handles return 404 here while /api/users/{handle} still resolves them. friends_count counts every mutual follower, but the friends list leaves out blocked users, so the number and the avatars can disagree."},
+      {"endpoint": "GET /api/discover/people", "issue": "Performance: it scans up to 200 profiles and runs 2 extra queries per profile (is_blocked_between + adult_minor_barrier), so it will slow down as the user count grows."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Layout right rail on /groups", "issue": "The spec says Suggested Groups is hidden on /groups routes, but nothing in Layout.tsx (line 535) checks the route. /groups shows Trending Groups and Suggested Groups side by side, listing the same communities twice.", "selector": "[data-testid='web-suggested-groups']", "priority": "MEDIUM"},
+      {"component": "DiscoverPanels tiles in light theme", "issue": "With html.light, the tile name and people count use the dark foreground colour on top of the dark overlay (from-[#0b0a24]), so they can't be read. The check icon on joined tiles is also hard to see. The text needs a fixed light colour (e.g. text-white).", "selector": "[data-testid^='web-interest-tile-']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [
+      {"flow": "Join an interest on /search", "issue": "Each useCommunities() call keeps its own state. On /search, joining Travel on a Popular Interests tile (aria-label becomes 'Leave') leaves the right-rail Suggested Groups button on 'Join' until a reload. The two need shared state (context or store).", "affected_selectors": ["[data-testid='web-interest-join-travel']", "[data-testid='web-suggested-groups-join-travel']"]}
+    ],
+    "design_issues": [
+      {"screen": "Profile /u/{handle}", "issues": ["The bio is shown twice: in the profile header and again in About Me.", "The About card uses '#handle' (#demonova), the same style as the header, so that is consistent."]},
+      {"screen": "Groups /groups", "issues": ["The Trending Groups card sits at the top right of the empty 'Select a group' chat area, so it reads as a third column inside the chat pane."]}
+    ]
+  },
+  "test_report_links": ["/app/backend/tests/test_web_redesign_discover.py", "/app/test_reports/pytest/web_redesign.xml"],
+  "action_items": [
+    "Hide the Layout right-rail Suggested Groups on /groups routes (e.g. a useLocation check on pathname.startsWith('/groups')).",
+    "Leave the support bot out of /api/discover/people: check p['id'] == BOT_ID instead of the never-stored is_support_bot field.",
+    "Show interest chips on other users' profiles: add interests to public_profile for non-self, or to /api/users/{handle}/about, and use them in ProfileLeft.",
+    "Share interest state between the PopularInterests tiles and CommunityList so joining in one place updates the other.",
+    "Fix tile text contrast in light theme: use text-white on the tile labels and the check icon.",
+    "Optional: use resolve_profile in /api/users/{handle}/about."
+  ],
+  "critical_code_review_comments": [
+    "server.py discover_people: the is_support_bot filter never matches (it is a computed field, not stored).",
+    "Layout.tsx is 754 lines, Messages.tsx 2864, Profile.tsx 688, all well over the 700-line guideline. These files are not new, and the user's rule says not to move code.",
+    "The search input in DesktopTopBar is not synced with the URL ?q= (it keeps the old text after you navigate away). Minor.",
+    "Suggested People follow sends POST /api/follow, which immediately creates a 'started following you' notification for the other user. That is expected, but testing left one such notification for demogp."
+  ],
+  "updated_files": ["/app/backend/tests/test_web_redesign_discover.py"],
+  "success_rate": {"backend": "100% (7/7 pytest); 2 logic issues found by manual review", "frontend": "~85% (all requested flows work; 5 defects listed above)"},
+  "seed_data_creation": "None. Temporarily joined and left the 'travel' interest and followed then unfollowed demogp as demo_nova. demo_nova's interests are back to [gaming, music, tech] and the demogp follow is gone. One 'follow' notification is left on demogp.",
+  "retest_needed": true,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "The frontend is a Vite app in /app/src, not /app/frontend/src. Log in by putting the demo_nova token in localStorage 'cc_token'. Run the backend tests with REACT_APP_BACKEND_URL and DEMO_NOVA_TOKEN env vars: pytest tests/test_web_redesign_discover.py. Not verified: the Photos grid and Friends avatars with real data (demo_nova and demosarah have no image posts and no mutual follows), and the bell count badge (the activity count was 0)."
+}

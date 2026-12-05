@@ -1351,7 +1351,7 @@ export default function Messages() {
   const listThreads = otherThreads.filter(t => !!t.secret === secretView)
 
   return (
-    <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-bottom))] md:h-screen min-h-0 overflow-hidden">
+    <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-bottom))] md:h-screen webd:lg:h-[calc(100vh-4rem)] min-h-0 overflow-hidden">
 
       {call && (
         <CallModal

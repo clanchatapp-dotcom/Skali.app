@@ -1308,6 +1308,53 @@ async def resolve_profile(handle: str, projection=None):
     return None
 
 
+@app.get('/api/discover/interests')
+async def discover_interests(u: dict = Depends(get_current_user)):
+    """Most-followed interests (interest communities) for the web Find / Groups panels."""
+    counts: dict = {}
+    names: dict = {}
+    async for p in db.profiles.find({'interests': {'$exists': True, '$ne': []}}, {'_id': 0, 'interests': 1}).limit(5000):
+        for x in p.get('interests') or []:
+            k = _norm_interest(x)
+            if k:
+                counts[k] = counts.get(k, 0) + 1
+                names.setdefault(k, x)
+    mine = {_norm_interest(x) for x in (u.get('interests') or [])}
+    top = sorted(counts, key=lambda k: -counts[k])[:12]
+    return [{'name': names[k], 'key': k, 'people': counts[k], 'following': k in mine} for k in top]
+
+
+@app.get('/api/discover/people')
+async def discover_people(u: dict = Depends(get_current_user)):
+    """People to follow: not followed yet, safe to show, sharing interests first."""
+    followed = {f['target_id'] async for f in db.follows.find({'follower_id': u['id']}, {'_id': 0, 'target_id': 1})}
+    mine = {_norm_interest(x) for x in (u.get('interests') or [])}
+    picks = []
+    async for p in db.profiles.find({'id': {'$nin': list(followed | {u['id']})}}, {'_id': 0}).sort('created_at', -1).limit(200):
+        if p.get('suspended') or p.get('is_support_bot') or await is_blocked_between(u['id'], p['id']) or await adult_minor_barrier(u['id'], p['id']):
+            continue
+        shared = len(mine & {_norm_interest(x) for x in (p.get('interests') or [])})
+        picks.append((shared, p))
+    picks.sort(key=lambda t: -t[0])
+    return [await public_profile(p, u['id']) for _, p in picks[:12]]
+
+
+@app.get('/api/users/{handle}/about')
+async def user_about(handle: str, u: dict = Depends(get_current_user)):
+    """Profile side panels: join date + mutual-follow friends."""
+    prof = await db.profiles.find_one({'handle': handle}, {'_id': 0})
+    if not prof or (prof['id'] != u['id'] and (await is_blocked_between(u['id'], prof['id']) or await adult_minor_barrier(u['id'], prof['id']))):
+        raise HTTPException(404, 'User not found')
+    following = {f['target_id'] async for f in db.follows.find({'follower_id': prof['id'], 'status': 'approved'}, {'_id': 0, 'target_id': 1})}
+    friend_ids = [f['follower_id'] async for f in db.follows.find({'target_id': prof['id'], 'status': 'approved', 'follower_id': {'$in': list(following)}}, {'_id': 0, 'follower_id': 1})]
+    friends = []
+    for fid in friend_ids[:12]:
+        fp = await db.profiles.find_one({'id': fid}, {'_id': 0})
+        if fp and not await is_blocked_between(u['id'], fid):
+            friends.append({'handle': fp['handle'], 'display_name': fp.get('display_name'), 'avatar_url': fp.get('avatar_url'), 'id': fid})
+    return {'joined': prof.get('created_at'), 'friends_count': len(friend_ids), 'friends': friends}
+
+
 @app.get('/api/users/{handle}')
 async def get_user(handle: str, u: dict = Depends(get_current_user)):
     prof = await resolve_profile(handle, {'_id': 0})

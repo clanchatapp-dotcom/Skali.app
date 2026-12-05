@@ -28,5 +28,8 @@ export default {
       animation: { pop: 'pop .18s ease-out' },
     },
   },
-  plugins: [],
+  plugins: [
+    // `webd:` = web build only (never inside the iOS/Android app); pair with lg: for the desktop redesign.
+    ({ addVariant }) => addVariant('webd', 'html.skali-web &'),
+  ],
 }

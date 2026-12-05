@@ -9,6 +9,10 @@ import { initStatusBar } from './lib/statusBar'
 import { warmup } from './lib/api'
 import { bootstrapCallHandoff } from './lib/pushNotifications'
 import './index.css'
+import { Capacitor } from '@capacitor/core'
+
+// Web-only desktop redesign hooks off this class (never set inside the iOS/Android app).
+if (!Capacitor.isNativePlatform()) document.documentElement.classList.add('skali-web')
 
 initGoogle().catch(() => {})
 initStatusBar().catch(() => {})

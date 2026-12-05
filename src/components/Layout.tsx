@@ -1,3 +1,5 @@
+import DesktopTopBar from './web/DesktopTopBar'
+import CommunityList from './web/CommunityList'
 import {
   NavLink,
   Outlet,
@@ -351,12 +353,12 @@ export default function Layout() {
     }`
 
   return (
-    <div className="min-h-full w-full max-w-7xl mx-auto flex overflow-x-hidden">
+    <div className="min-h-full w-full max-w-7xl webd:lg:max-w-[1560px] mx-auto flex overflow-x-hidden">
       {liveAlert && <LiveAlertBanner live={liveAlert} onClose={() => setLiveAlert(null)} />}
 
       {/* Desktop sidebar */}
 
-      <aside className="hidden md:flex flex-col w-64 shrink-0 h-screen sticky top-0 p-4 gap-1">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 h-screen sticky top-0 p-4 gap-1 webd:lg:my-3 webd:lg:h-[calc(100vh-1.5rem)] webd:lg:webd-card webd:lg:rounded-[22px]">
 
         <div className="flex items-center gap-2 px-2 py-3">
           <img
@@ -522,13 +524,15 @@ export default function Layout() {
 
       {/* Main */}
 
-      <main className="flex-1 min-w-0 border-x border-edge min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="flex-1 min-w-0 border-x border-edge min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0 webd:lg:border-x-0 webd:lg:mx-3">
+        {!isNative && <DesktopTopBar user={user} />}
         <Outlet />
       </main>
 
       {/* Trending rail */}
 
-      <aside className="hidden xl:block w-72 shrink-0 p-4">
+      <aside className="hidden xl:block w-72 webd:xl:w-80 shrink-0 p-4 webd:xl:pl-0 webd:xl:space-y-4">
+        {!isNative && <div className="hidden webd:xl:block"><CommunityList title="Suggested Groups" testId="web-suggested-groups" /></div>}
         <div className="bg-panel border border-edge rounded-2xl p-4 sticky top-4">
 
           <div className="flex items-center gap-2 font-semibold mb-3">

@@ -6,6 +6,7 @@ import { INTERESTS } from '../lib/interests'
 import Choices from './Choices'
 import FindStreamers from '../components/FindStreamers'
 import { isNative } from '../lib/nativeGoogle'
+import DiscoverPanels from '../components/web/DiscoverPanels'
 import { Hash, AtSign, Search as SearchIcon, Compass, Sparkles, Radio } from 'lucide-react'
 
 export default function Search() {
@@ -106,6 +107,8 @@ export default function Search() {
       )}
 
       {tab === 'streamers' && !isNative() && <FindStreamers />}
+
+      {tab === 'discover' && !raw && <DiscoverPanels />}
 
       {/* DISCOVER TAB — results only appear once you type */}
       {tab === 'discover' && raw && (

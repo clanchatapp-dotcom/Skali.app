@@ -1,3 +1,4 @@
+import FindPeopleCard from '../components/web/FindPeopleCard'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -54,7 +55,8 @@ export default function Connections() {
   const count = (k: TabKey) => k === 'blocked' ? blockedTotal : (c[k] || 0)
 
   return (
-    <div className="max-w-2xl mx-auto w-full">
+    <div className="webd:lg:flex webd:lg:items-start webd:lg:gap-2">
+    <div className="max-w-2xl mx-auto w-full webd:lg:mx-0 webd:lg:flex-1 webd:lg:max-w-none">
       <div className="sticky top-0 z-30 bg-ink/80 backdrop-blur border-b border-edge px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] flex items-center gap-3">
         <button onClick={() => nav(-1)} className="h-8 w-8 grid place-items-center rounded-lg hover:bg-white/10 text-slate-300"><ArrowLeft className="h-5 w-5" /></button>
         <Users2 className="h-5 w-5 text-brand" />
@@ -159,6 +161,8 @@ export default function Connections() {
             )
         )}
       </div>
+    </div>
+    <FindPeopleCard />
     </div>
   )
 }

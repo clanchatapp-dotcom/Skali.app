@@ -1,3 +1,5 @@
+import { ProfileLeft, ProfileRight } from '../components/web/ProfilePanels'
+import { COVER_ART } from '../components/web/interestArt'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { isNative } from '../lib/nativeGoogle'
 import { useParams, useNavigate, Link } from 'react-router-dom'
@@ -25,6 +27,7 @@ export default function Profile() {
   const [tab, setTab] = useState<Tab>('media')
   const [loading, setLoading] = useState(true)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [uploadingBanner, setUploadingBanner] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [offers, setOffers] = useState<any>(null)
   const [buy, setBuy] = useState<null | 'sub' | 'tip'>(null)
@@ -85,6 +88,19 @@ export default function Profile() {
     e.target.value = ''
   }
 
+  const onBannerPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingBanner(true)
+    try {
+      const { signed_url } = await api.upload(file)
+      await api.updateProfile({ banner_url: signed_url })
+      await load()
+    } catch { alert('Could not upload banner. Please try again.') }
+    setUploadingBanner(false)
+    e.target.value = ''
+  }
+
   if (loading) return <div className="h-full grid place-items-center text-slate-500"><Loader2 className="h-6 w-6 animate-spin" /></div>
   if (!p) return <div className="h-full grid place-items-center text-center text-slate-500 px-6">User not found.</div>
 
@@ -94,7 +110,7 @@ export default function Profile() {
   const current = tab === 'media' ? media : tab === 'wall' ? wall : audio
 
   return (
-    <div className="h-[100dvh] min-h-0 flex flex-col overflow-hidden">
+    <div className="h-[100dvh] webd:lg:h-[calc(100dvh-4rem)] min-h-0 flex flex-col overflow-hidden">
       {/* Fixed app bar */}
       <header className="shrink-0 z-30 bg-ink/95 backdrop-blur border-b border-edge px-4 pt-[env(safe-area-inset-top)] min-h-14 flex items-center justify-between">
         <button onClick={() => nav(-1)} className="flex items-center gap-2 text-slate-300 hover:text-white py-3" aria-label="Back to feed">
@@ -131,8 +147,19 @@ export default function Profile() {
       {/* Scrollable profile area — app bar stays fixed while profile content can collapse away */}
       <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain touch-pan-y pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
       {/* Compact profile summary */}
-      <section className="border-b border-edge bg-ink">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-2.5">
+      <section className="border-b border-edge bg-ink webd:lg:bg-transparent webd:lg:border-b-0">
+        <div className="relative mx-3 mt-3 h-28 webd:lg:mx-4 webd:lg:mt-4 webd:lg:h-48 rounded-[22px] overflow-hidden ring-1 ring-brand/30" data-testid="web-profile-cover">
+          <img src={p.banner_url || COVER_ART} alt="" className="h-full w-full object-cover" data-testid="profile-banner-img" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[rgb(var(--ink))] via-transparent to-transparent pointer-events-none" />
+          {p.is_self && (
+            <label data-testid="profile-banner-edit" className="absolute top-2 right-2 h-9 px-3 rounded-full bg-black/55 backdrop-blur-md ring-1 ring-white/20 flex items-center gap-1.5 text-xs font-semibold text-white cursor-pointer hover:bg-black/70 transition-colors">
+              {uploadingBanner ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+              Edit banner
+              <input type="file" accept="image/*" className="hidden" onChange={onBannerPick} disabled={uploadingBanner} data-testid="profile-banner-input" />
+            </label>
+          )}
+        </div>
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 webd:lg:-mt-16 webd:lg:relative webd:lg:max-w-none webd:lg:mx-4 webd:lg:webd-card webd:lg:rounded-t-none webd:lg:px-6">
           {/* Avatar + identity row */}
           <div className="flex items-center gap-3">
             <div className="relative shrink-0 flex flex-col items-center">
@@ -183,7 +210,7 @@ export default function Profile() {
             </button>
           </div>
 
-          {p.bio && <p className="mt-2 text-xs text-slate-300 line-clamp-2">{p.bio}</p>}
+          {p.bio && <p className="mt-2 text-xs text-slate-300 line-clamp-2 webd:lg:hidden">{p.bio}</p>}
 
           {p.creator_safety_flag && !p.is_self && (
             <div className="mt-2 text-xs bg-orange-500/10 border border-orange-500/40 text-orange-200 rounded-lg px-2.5 py-1.5">
@@ -269,7 +296,9 @@ export default function Profile() {
         </div>
       </div>
 
-        <div className="max-w-3xl mx-auto px-4 py-5 pb-8 space-y-4">
+        <div className="webd:lg:flex webd:lg:items-start webd:lg:gap-4 webd:lg:px-4 webd:lg:py-5">
+        <ProfileLeft p={p} />
+        <div className="max-w-3xl mx-auto px-4 py-5 pb-8 space-y-4 webd:lg:flex-1 webd:lg:min-w-0 webd:lg:p-0">
           {p.pinned_posts?.length > 0 && (
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs uppercase tracking-wide text-slate-500 font-semibold">
@@ -294,6 +323,8 @@ export default function Profile() {
               <PostCard key={post.id} post={post} onDelete={p.is_self ? del : undefined} />
             ))
           )}
+        </div>
+        <ProfileRight media={media} />
         </div>
       </div>
     </div>

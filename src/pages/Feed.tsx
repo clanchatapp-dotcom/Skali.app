@@ -1,3 +1,4 @@
+import MobileAppBar from '../components/MobileAppBar'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import LiveNowBanner from '../components/LiveNowBanner'
@@ -487,14 +488,15 @@ export default function Feed() {
 
       {/* Feed header — outside the scroll container, so it cannot move with the feed. */}
       <div ref={headRef} data-testid="feed-pinned-header" className="absolute top-0 left-0 right-0 z-50 bg-ink/95 backdrop-blur border-b border-edge px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))]">
+      <MobileAppBar />
       <div className="flex items-center gap-3">
 
-        <h1 className="text-xl font-extrabold">
+        <h1 className="text-xl font-extrabold hidden md:block">
           My Feed
         </h1>
 
         {/* General / Following / Interests tab selector */}
-        <div className="ml-auto flex items-center bg-panel border border-edge rounded-full p-1" role="tablist" data-testid="feed-tabs">
+        <div className="md:ml-auto flex items-center bg-panel border border-edge rounded-full p-1" role="tablist" data-testid="feed-tabs">
           {FEED_TABS.map(t => (
             <button
               key={t.key}

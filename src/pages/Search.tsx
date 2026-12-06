@@ -1,3 +1,4 @@
+import MobileAppBar from '../components/MobileAppBar'
 import { useEffect, useMemo, useState } from 'react'
 import { useSearchParams, useNavigate, Link } from 'react-router-dom'
 import { api } from '../lib/api'
@@ -6,6 +7,7 @@ import { INTERESTS } from '../lib/interests'
 import Choices from './Choices'
 import FindStreamers from '../components/FindStreamers'
 import { isNative } from '../lib/nativeGoogle'
+import DiscoverPanels from '../components/web/DiscoverPanels'
 import { Hash, AtSign, Search as SearchIcon, Compass, Sparkles, Radio } from 'lucide-react'
 
 export default function Search() {
@@ -51,6 +53,7 @@ export default function Search() {
   return (
     <div>
       <div className="sticky top-0 z-30 bg-ink/80 backdrop-blur border-b border-edge px-4 pb-4 pt-[calc(1rem+env(safe-area-inset-top))]">
+        <MobileAppBar />
         <h1 className="font-extrabold text-2xl mb-3">Find</h1>
 
         {/* Tabs: Discover (search) vs Choices (opt-in discovery) */}
@@ -106,6 +109,8 @@ export default function Search() {
       )}
 
       {tab === 'streamers' && !isNative() && <FindStreamers />}
+
+      {tab === 'discover' && !raw && <DiscoverPanels />}
 
       {/* DISCOVER TAB — results only appear once you type */}
       {tab === 'discover' && raw && (

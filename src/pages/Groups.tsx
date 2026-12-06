@@ -1,3 +1,5 @@
+import CommunityList from '../components/web/CommunityList'
+import { isNative } from '../lib/nativeGoogle'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, getToken, wsGroupUrl } from '../lib/api'
@@ -107,7 +109,7 @@ export default function Groups() {
   })()
 
   return (
-    <div className="flex h-screen">
+    <div className="flex h-screen webd:lg:h-[calc(100vh-4rem)]">
       {/* Group list */}
       <div className={`${sel ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-80 shrink-0 border-r border-edge`}>
         <div className="px-4 py-3 border-b border-edge flex items-center justify-between">
@@ -187,6 +189,8 @@ export default function Groups() {
             </>
           )}
       </div>
+
+      {!isNative() && <aside className="hidden webd:xl:block w-80 shrink-0 p-4 overflow-y-auto"><CommunityList title="Trending Groups" limit={6} testId="web-trending-groups" /></aside>}
 
       {showCreate && <CreateGroup onClose={() => setShowCreate(false)} onCreated={(g: any) => { setShowCreate(false); loadGroups(); openGroup(g.id) }} />}
       {showManage && sel && <ManageGroup group={sel} me={user} onClose={() => setShowManage(false)} onChanged={() => { openGroup(sel.id) }} onLeft={() => { setSel(null); setShowManage(false); loadGroups() }} />}

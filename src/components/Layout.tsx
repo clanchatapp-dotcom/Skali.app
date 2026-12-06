@@ -1,3 +1,5 @@
+import DesktopTopBar from './web/DesktopTopBar'
+import CommunityList from './web/CommunityList'
 import {
   NavLink,
   Outlet,
@@ -351,12 +353,12 @@ export default function Layout() {
     }`
 
   return (
-    <div className="min-h-full w-full max-w-7xl mx-auto flex overflow-x-hidden">
+    <div className="min-h-full w-full max-w-7xl webd:lg:max-w-[1560px] mx-auto flex overflow-x-hidden">
       {liveAlert && <LiveAlertBanner live={liveAlert} onClose={() => setLiveAlert(null)} />}
 
       {/* Desktop sidebar */}
 
-      <aside className="hidden md:flex flex-col w-64 shrink-0 h-screen sticky top-0 p-4 gap-1">
+      <aside className="hidden md:flex flex-col w-64 shrink-0 h-screen sticky top-0 p-4 gap-1 webd:lg:my-3 webd:lg:h-[calc(100vh-1.5rem)] webd:lg:webd-card webd:lg:rounded-[22px]">
 
         <div className="flex items-center gap-2 px-2 py-3">
           <img
@@ -522,13 +524,15 @@ export default function Layout() {
 
       {/* Main */}
 
-      <main className="flex-1 min-w-0 border-x border-edge min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0">
+      <main className="flex-1 min-w-0 border-x border-edge min-h-screen pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-0 webd:lg:border-x-0 webd:lg:mx-3">
+        {!isNative && <DesktopTopBar user={user} />}
         <Outlet />
       </main>
 
       {/* Trending rail */}
 
-      <aside className="hidden xl:block w-72 shrink-0 p-4">
+      <aside className="hidden xl:block w-72 webd:xl:w-80 shrink-0 p-4 webd:xl:pl-0 webd:xl:space-y-4">
+        {!isNative && !location.pathname.startsWith('/groups') && <div className="hidden webd:xl:block"><CommunityList title="Suggested Groups" testId="web-suggested-groups" /></div>}
         <div className="bg-panel border border-edge rounded-2xl p-4 sticky top-4">
 
           <div className="flex items-center gap-2 font-semibold mb-3">
@@ -653,16 +657,17 @@ export default function Layout() {
             </div>
             <button onClick={openComposer} data-testid="create-sheet-post"
               className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl hover:bg-white/5 text-left text-white">
-              <PenSquare className="h-5 w-5 text-brand" />
+              <span className="h-11 w-11 rounded-xl bg-brand/20 border border-brand/40 grid place-items-center shrink-0 shadow-[0_0_18px_-6px_rgb(var(--brand))]"><PenSquare className="h-5 w-5 text-brand" /></span>
               <span><span className="block font-medium">Create post</span><span className="block text-xs text-slate-500">Text, photos, voice, tags and audience</span></span>
             </button>
             {isNative && (
               <button onClick={() => { setCreateOpen(false); setLiveStory(true) }} data-testid="create-sheet-live-story"
                 className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl hover:bg-white/5 text-left text-white">
-                <Radio className="h-5 w-5 text-rose-400" />
+                <span className="h-11 w-11 rounded-xl bg-rose-500/15 border border-rose-500/40 grid place-items-center shrink-0 shadow-[0_0_18px_-6px_rgb(244_63_94)]"><Radio className="h-5 w-5 text-rose-400" /></span>
                 <span><span className="block font-medium">Go Live</span><span className="block text-xs text-slate-500">Live to your story ring — like Insta Live</span></span>
               </button>
             )}
+            <button onClick={() => setCreateOpen(false)} data-testid="create-sheet-cancel" className="mt-2 w-full py-3 rounded-xl border border-edge bg-white/5 font-semibold text-slate-200 hover:bg-white/10">Cancel</button>
           </div>
         </div>
       )}

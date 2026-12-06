@@ -570,7 +570,7 @@ async def public_profile(prof: dict, viewer_id: str) -> dict:
     out = {
         'id': prof['id'], 'handle': prof['handle'], 'display_name': prof['display_name'],
         'bio': prof.get('bio', ''), 'links': prof.get('links', []),
-        'avatar_url': prof.get('avatar_url'), 'account_type': acct_type(prof),
+        'avatar_url': prof.get('avatar_url'), 'banner_url': prof.get('banner_url'), 'account_type': acct_type(prof),
         'role': effective_role(prof),
         'account_nsfw': is_adult_account(prof),
         'verified': is_identity_verified(prof),
@@ -719,6 +719,7 @@ class ProfileUpdate(BaseModel):
     follow_mode: Optional[str] = None
     dm_open: Optional[bool] = None
     avatar_url: Optional[str] = None
+    banner_url: Optional[str] = None
     comfort_zone: Optional[dict] = None
     real_name: Optional[str] = None
     real_name_visibility: Optional[str] = None  # private | inner | followers | public
@@ -1306,6 +1307,55 @@ async def resolve_profile(handle: str, projection=None):
     if hist:
         return await db.profiles.find_one({'id': hist['user_id']}, projection) if projection else await db.profiles.find_one({'id': hist['user_id']})
     return None
+
+
+@app.get('/api/discover/interests')
+async def discover_interests(u: dict = Depends(get_current_user)):
+    """Most-followed interests (interest communities) for the web Find / Groups panels."""
+    counts: dict = {}
+    names: dict = {}
+    async for p in db.profiles.find({'interests': {'$exists': True, '$ne': []}}, {'_id': 0, 'interests': 1}).limit(5000):
+        for x in p.get('interests') or []:
+            k = _norm_interest(x)
+            if k:
+                counts[k] = counts.get(k, 0) + 1
+                names.setdefault(k, x)
+    mine = {_norm_interest(x) for x in (u.get('interests') or [])}
+    top = sorted(counts, key=lambda k: -counts[k])[:12]
+    return [{'name': names[k], 'key': k, 'people': counts[k], 'following': k in mine} for k in top]
+
+
+@app.get('/api/discover/people')
+async def discover_people(u: dict = Depends(get_current_user)):
+    """People to follow: not followed yet, safe to show, sharing interests first."""
+    followed = {f['target_id'] async for f in db.follows.find({'follower_id': u['id']}, {'_id': 0, 'target_id': 1})}
+    mine = {_norm_interest(x) for x in (u.get('interests') or [])}
+    picks = []
+    async for p in db.profiles.find({'id': {'$nin': list(followed | {u['id']})}}, {'_id': 0}).sort('created_at', -1).limit(200):
+        if p.get('suspended') or p['id'] == BOT_ID or await is_blocked_between(u['id'], p['id']) or await adult_minor_barrier(u['id'], p['id']):
+            continue
+        shared = len(mine & {_norm_interest(x) for x in (p.get('interests') or [])})
+        picks.append((shared, p))
+    picks.sort(key=lambda t: -t[0])
+    return [await public_profile(p, u['id']) for _, p in picks[:12]]
+
+
+@app.get('/api/users/{handle}/about')
+async def user_about(handle: str, u: dict = Depends(get_current_user)):
+    """Profile side panels: join date + mutual-follow friends."""
+    prof = await resolve_profile(handle)
+    if not prof or (prof['id'] != u['id'] and (await is_blocked_between(u['id'], prof['id']) or await adult_minor_barrier(u['id'], prof['id']))):
+        raise HTTPException(404, 'User not found')
+    following = {f['target_id'] async for f in db.follows.find({'follower_id': prof['id'], 'status': 'approved'}, {'_id': 0, 'target_id': 1})}
+    friend_ids = [f['follower_id'] async for f in db.follows.find({'target_id': prof['id'], 'status': 'approved', 'follower_id': {'$in': list(following)}}, {'_id': 0, 'follower_id': 1})]
+    visible = [fid for fid in friend_ids if not await is_blocked_between(u['id'], fid)]
+    friends = []
+    for fid in visible[:12]:
+        fp = await db.profiles.find_one({'id': fid}, {'_id': 0})
+        if fp:
+            friends.append({'handle': fp['handle'], 'display_name': fp.get('display_name'), 'avatar_url': fp.get('avatar_url'), 'id': fid})
+    # Interests are already public via /api/interests/{name}/people.
+    return {'joined': prof.get('created_at'), 'friends_count': len(visible), 'friends': friends, 'interests': prof.get('interests') or []}
 
 
 @app.get('/api/users/{handle}')
@@ -2548,6 +2598,8 @@ async def dm_threads(u: dict = Depends(get_current_user)):
         secret = bool(m.get('secret'))
         if (oid, secret) in seen:
             continue
+        if secret and not await _dm_secret(dm_room(u['id'], oid)):
+            continue  # secret chat switched off: leave no trace for either person
         prof = await db.profiles.find_one({'id': oid}, {'_id': 0})
         if not prof:
             continue
@@ -2566,8 +2618,9 @@ async def dm_history(handle: str, secret: bool = False, u: dict = Depends(get_cu
     if not other:
         raise HTTPException(404, 'User not found')
     room = dm_room(u['id'], other['id'], secret)
+    secret_live = secret and await _dm_secret(dm_room(u['id'], other['id']))
     out = []
-    async for m in db.dms.find({'room': room}).sort('created_at', 1).limit(300):
+    async for m in (db.dms.find({'room': room}).sort('created_at', 1).limit(300) if (secret_live or not secret) else _no_rows()):
         # Silently hide messages that were deleted or one-time media that's already been viewed.
         if m.get('deleted') or (m.get('view_once') and m.get('view_once_viewed')):
             continue
@@ -2590,7 +2643,7 @@ async def dm_history(handle: str, secret: bool = False, u: dict = Depends(get_cu
             'peer_is_inner': await in_inner(u['id'], other['id']),
             'can_voice': is_self or await inner_perm(other['id'], u['id'], 'voice'),
             'can_call': is_self or await inner_perm(other['id'], u['id'], 'call'),
-            'secret': secret, 'messages': out}
+            'secret': secret, 'secret_off': secret and not secret_live, 'messages': out}
 
 def _parse_dt_utc(s: str) -> datetime:
     """Parse an ISO datetime string into a tz-aware UTC datetime."""
@@ -2631,6 +2684,11 @@ async def _store_and_deliver_dm(sender: dict, other: dict, *, text: str, media_u
     return msg
 
 
+async def _no_rows():
+    return
+    yield
+
+
 async def _dm_secret(room: str) -> bool:
     return bool((await db.dm_settings.find_one({'room': room}, {'_id': 0, 'secret': 1}) or {}).get('secret'))
 
@@ -2657,6 +2715,7 @@ async def dm_secret_set(handle: str, body: DMSecretIn, u: dict = Depends(get_cur
     await db.dm_settings.update_one({'room': room}, {'$set': {'room': room, 'secret': body.secret, 'secret_by': u['id'],
                                                               'updated_at': datetime.now(timezone.utc).isoformat()}}, upsert=True)
     await manager.broadcast(room, {'type': 'dm_secret', 'secret': body.secret})
+    await manager.broadcast(dm_room(u['id'], other['id'], True), {'type': 'dm_secret', 'secret': body.secret})
     await db.dm_secret_log.insert_one({'room': room, 'by': u['id'], 'by_handle': u['handle'], 'secret': body.secret,
                                        'at': datetime.now(timezone.utc).isoformat()})
     if body.secret:
@@ -2674,6 +2733,8 @@ async def dm_send(handle: str, body: DMSend, secret: bool = False, u: dict = Dep
         raise HTTPException(403, 'DMs not allowed with this user (tier-gated)')
     if (body.media_type == 'audio') and not await inner_perm(other['id'], u['id'], 'voice'):
         raise HTTPException(403, 'This person has turned off voice notes from you')
+    if secret and not await _dm_secret(dm_room(u['id'], other['id'])):
+        raise HTTPException(403, 'Secret chat is off')
     text = (body.text or '').strip()
     if not text and not body.media_url:
         raise HTTPException(400, 'Empty message')
@@ -2846,6 +2907,8 @@ async def unread(u: dict = Depends(get_current_user)):
         if (oid, secret) in seen:
             continue
         seen.add((oid, secret))
+        if secret and not await _dm_secret(dm_room(u['id'], oid)):
+            continue
         room = dm_room(u['id'], oid, secret)
         since = await read_marker('dm', room, u['id'])
         dm_total += await dm_unread_count(room, u['id'], since)

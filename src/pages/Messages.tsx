@@ -8,7 +8,6 @@ import RoleBadge from '../components/RoleBadge'
 import AdultBadge from '../components/AdultBadge'
 import AccountBadge from '../components/AccountBadge'
 import AvatarMenu from '../components/AvatarMenu'
-import ActivityPill from '../components/ActivityPill'
 import ReportDialog from '../components/ReportDialog'
 import { DownloadButton, SpoilerCover } from '../components/MediaTools'
 import {
@@ -125,6 +124,7 @@ export default function Messages() {
         const h = await api.dmHistory(handle)
 
         if (stop) return
+        if (h.secret_off) { nav('/messages', { replace: true }); return }
 
         setThread(h)
         h.messages.forEach((m: any) =>
@@ -160,6 +160,7 @@ export default function Messages() {
 
           if (d.type === 'dm_secret' && secretChat) {
             setSecretOn(!!d.secret)
+            if (!d.secret) nav('/messages', { replace: true })
             if (d.secret) setMsgs(p => p.map(m => ({ ...m, allow_save: false })))
           }
 
@@ -1351,7 +1352,7 @@ export default function Messages() {
   const listThreads = otherThreads.filter(t => !!t.secret === secretView)
 
   return (
-    <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-bottom))] md:h-screen min-h-0 overflow-hidden">
+    <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-bottom))] md:h-screen webd:lg:h-[calc(100vh-4rem)] min-h-0 overflow-hidden">
 
       {call && (
         <CallModal
@@ -1885,7 +1886,6 @@ export default function Messages() {
       >
         <div className="px-4 pb-3 pt-[calc(0.75rem+env(safe-area-inset-top))] border-b border-edge flex items-center gap-3">
           <span className="font-extrabold text-xl">Messages</span>
-          <ActivityPill />
         </div>
 
         <button

@@ -697,6 +697,9 @@ export const api = {
     req(`/search?q=${encodeURIComponent(q)}`),
 
   myInterests: () => req('/interests'),
+  discoverInterests: () => req('/discover/interests'),
+  discoverPeople: () => req('/discover/people'),
+  userAbout: (h: string) => req(`/users/${encodeURIComponent(h)}/about`),
 
   interestsFeed: () => req('/interests/feed'),
 

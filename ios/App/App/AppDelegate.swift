@@ -83,3 +83,53 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
 }
+
+// Loads the app's own native plugins into the Capacitor bridge.
+class MainViewController: CAPBridgeViewController {
+    override open func capacitorDidLoad() {
+        bridge?.registerPluginInstance(PrivacyScreenPlugin())
+    }
+}
+
+// Blocks screenshots and screen recordings on iOS: the web view is drawn inside a secure
+// text-field layer, which iOS blanks out in screenshots, recordings and mirroring.
+@objc(PrivacyScreenPlugin)
+public class PrivacyScreenPlugin: CAPPlugin, CAPBridgedPlugin {
+    public let identifier = "PrivacyScreenPlugin"
+    public let jsName = "PrivacyScreen"
+    public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "enable", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "disable", returnType: CAPPluginReturnPromise)
+    ]
+    private var field: UITextField?
+
+    private func secureField() -> UITextField? {
+        if let f = field { return f }
+        guard let wv = bridge?.webView, let host = wv.layer.superlayer else { return nil }
+        let f = UITextField(frame: wv.frame)
+        f.isUserInteractionEnabled = false
+        f.backgroundColor = .clear
+        f.isSecureTextEntry = false
+        f.layoutIfNeeded()
+        host.addSublayer(f.layer)
+        let canvas = f.layer.sublayers?.first
+        guard let c = canvas else { f.layer.removeFromSuperlayer(); return nil }
+        c.addSublayer(wv.layer)
+        field = f
+        return f
+    }
+
+    @objc func enable(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.secureField()?.isSecureTextEntry = true
+            call.resolve()
+        }
+    }
+
+    @objc func disable(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.field?.isSecureTextEntry = false
+            call.resolve()
+        }
+    }
+}

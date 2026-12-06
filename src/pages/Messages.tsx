@@ -90,12 +90,10 @@ export default function Messages() {
     api.dmThreads().then(setThreads).catch(() => {})
   }, [handle])
 
-  // Secret chat = a second, separate conversation with the same person (?secret=1).
-  const secretChat = !!handle && handle !== user?.handle && searchParams.get('secret') === '1'
-  setDmSecretScope(secretChat)
-  const [secretOn, setSecretOn] = useState(secretChat)
-  useEffect(() => { setSecretOn(secretChat) }, [secretChat])
-  useEffect(() => () => setDmSecretScope(false), [])
+  // Secret chat is a toggle: while on, the secret conversation replaces the original one here.
+  setDmSecretScope(false)
+  const [secretOn, setSecretOn] = useState(false)
+  const [secretFlip, setSecretFlip] = useState(0)
 
   // Screenshot protection: block screenshots/recording while a DM thread is open.
   useEffect(() => {
@@ -124,8 +122,8 @@ export default function Messages() {
         const h = await api.dmHistory(handle)
 
         if (stop) return
-        if (h.secret_off) { nav('/messages', { replace: true }); return }
 
+        setSecretOn(!!h.secret)
         setThread(h)
         h.messages.forEach((m: any) =>
           seen.current.add(m.id)
@@ -158,10 +156,10 @@ export default function Messages() {
         try {
           const d = JSON.parse(ev.data)
 
-          if (d.type === 'dm_secret' && secretChat) {
+          if (d.type === 'dm_secret') {
             setSecretOn(!!d.secret)
-            if (!d.secret) nav('/messages', { replace: true })
-            if (d.secret) setMsgs(p => p.map(m => ({ ...m, allow_save: false })))
+            setSecretFlip(n => n + 1)  // reload: swap to the secret / original chat
+            api.dmThreads().then(setThreads).catch(() => {})
           }
 
           if (
@@ -244,7 +242,7 @@ export default function Messages() {
       stop = true
       wsRef.current?.close()
     }
-  }, [handle, secretChat])
+  }, [handle, secretFlip])
 
   useEffect(() => {
     endRef.current?.scrollIntoView({
@@ -1349,7 +1347,7 @@ export default function Messages() {
 
   const secretView = searchParams.get('box') === 'secret'
   const secretThreads = otherThreads.filter(t => t.secret)
-  const listThreads = otherThreads.filter(t => !!t.secret === secretView)
+  const listThreads = otherThreads
 
   return (
     <div className="flex h-[calc(100dvh-5.25rem-env(safe-area-inset-bottom))] md:h-screen webd:lg:h-[calc(100vh-4rem)] min-h-0 overflow-hidden">
@@ -1918,7 +1916,7 @@ export default function Messages() {
             <Lock className="h-4 w-4 text-fuchsia-400" />
             <span className="font-medium">Secret chats</span>
           </button>
-        ) : secretThreads.length > 0 && (
+        ) : false && secretThreads.length > 0 && (
           <button onClick={() => nav('/messages?box=secret')} data-testid="secret-chats-open"
             className="w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 text-left border-b border-edge/60">
             <div className="h-10 w-10 rounded-full bg-fuchsia-500/10 border border-fuchsia-500/30 grid place-items-center shrink-0">
@@ -1981,7 +1979,7 @@ export default function Messages() {
               key={t.user.id}
               onClick={() =>
                 nav(
-                  `/messages/${t.user.handle}${t.secret ? '?secret=1' : ''}`
+                  `/messages/${t.user.handle}`
                 )
               }
               className={`w-full flex items-center gap-3 px-4 py-3 hover:bg-white/5 text-left ${
@@ -2134,8 +2132,17 @@ export default function Messages() {
                       />
                     )}
 
-                    {!isSelf && secretOn && (
-                      <Lock className="h-3.5 w-3.5 text-fuchsia-400 shrink-0" data-testid="dm-header-secret-lock" aria-label="Secret chat" />
+                    {!isSelf && (
+                      <button type="button" data-testid="dm-header-secret-toggle" aria-label={secretOn ? 'Turn off secret chat' : 'Turn on secret chat'}
+                        onClick={async (e) => {
+                          e.stopPropagation()
+                          if (!handle) return
+                          try { await api.dmSetSecret(handle, !secretOn); setSecretOn(!secretOn); setSecretFlip(n => n + 1) } catch (err: any) { alert(err.message) }
+                        }}
+                        className={`h-6 px-2 rounded-full flex items-center gap-1 text-[10px] font-semibold shrink-0 transition-colors ${secretOn ? 'bg-fuchsia-500/20 text-fuchsia-300 ring-1 ring-fuchsia-400/40' : 'bg-white/5 text-slate-400 hover:text-fuchsia-300'}`}>
+                        <Lock className="h-3 w-3" data-testid={secretOn ? 'dm-header-secret-lock' : undefined} />
+                        {secretOn ? 'Secret' : ''}
+                      </button>
                     )}
 
                     {!isSelf &&

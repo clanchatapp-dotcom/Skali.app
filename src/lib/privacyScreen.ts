@@ -13,15 +13,17 @@ const Plugin = registerPlugin<PrivacyScreenPlugin>('PrivacyScreen')
 
 export const isNativeAndroid = () => Capacitor.getPlatform() === 'android'
 
-// Screenshot blocking is only actually enforceable on native Android.
-export const screenshotProtectionAvailable = () => isNativeAndroid()
+export const isNativeIOS = () => Capacitor.getPlatform() === 'ios'
+
+// Screenshot blocking is enforced on native Android (FLAG_SECURE) and iOS (secure layer).
+export const screenshotProtectionAvailable = () => isNativeAndroid() || isNativeIOS()
 
 export async function secureOn() {
-  if (!isNativeAndroid()) return
+  if (!screenshotProtectionAvailable()) return
   try { await Plugin.enable() } catch { /* plugin missing on this build — ignore */ }
 }
 
 export async function secureOff() {
-  if (!isNativeAndroid()) return
+  if (!screenshotProtectionAvailable()) return
   try { await Plugin.disable() } catch { /* ignore */ }
 }

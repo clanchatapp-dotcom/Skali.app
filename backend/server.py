@@ -2598,8 +2598,8 @@ async def dm_threads(u: dict = Depends(get_current_user)):
         secret = bool(m.get('secret'))
         if (oid, secret) in seen:
             continue
-        if secret and not await _dm_secret(dm_room(u['id'], oid)):
-            continue  # secret chat switched off: leave no trace for either person
+        if secret != (oid != u['id'] and await _dm_secret(dm_room(u['id'], oid))):
+            continue  # only the active chat (secret or original) is listed for each person
         prof = await db.profiles.find_one({'id': oid}, {'_id': 0})
         if not prof:
             continue
@@ -2617,10 +2617,10 @@ async def dm_history(handle: str, secret: bool = False, u: dict = Depends(get_cu
     other = await db.profiles.find_one({'handle': handle})
     if not other:
         raise HTTPException(404, 'User not found')
+    secret = other['id'] != u['id'] and await _dm_secret(dm_room(u['id'], other['id']))  # toggle decides which chat shows
     room = dm_room(u['id'], other['id'], secret)
-    secret_live = secret and await _dm_secret(dm_room(u['id'], other['id']))
     out = []
-    async for m in (db.dms.find({'room': room}).sort('created_at', 1).limit(300) if (secret_live or not secret) else _no_rows()):
+    async for m in db.dms.find({'room': room}).sort('created_at', 1).limit(300):
         # Silently hide messages that were deleted or one-time media that's already been viewed.
         if m.get('deleted') or (m.get('view_once') and m.get('view_once_viewed')):
             continue
@@ -2643,7 +2643,7 @@ async def dm_history(handle: str, secret: bool = False, u: dict = Depends(get_cu
             'peer_is_inner': await in_inner(u['id'], other['id']),
             'can_voice': is_self or await inner_perm(other['id'], u['id'], 'voice'),
             'can_call': is_self or await inner_perm(other['id'], u['id'], 'call'),
-            'secret': secret, 'secret_off': secret and not secret_live, 'messages': out}
+            'secret': secret, 'messages': out}
 
 def _parse_dt_utc(s: str) -> datetime:
     """Parse an ISO datetime string into a tz-aware UTC datetime."""
@@ -2682,11 +2682,6 @@ async def _store_and_deliver_dm(sender: dict, other: dict, *, text: str, media_u
         else:
             await push_to_user(other['id'], f"#{sender['handle']}", preview, {'url': f"/messages/{sender['handle']}"})
     return msg
-
-
-async def _no_rows():
-    return
-    yield
 
 
 async def _dm_secret(room: str) -> bool:
@@ -2733,8 +2728,7 @@ async def dm_send(handle: str, body: DMSend, secret: bool = False, u: dict = Dep
         raise HTTPException(403, 'DMs not allowed with this user (tier-gated)')
     if (body.media_type == 'audio') and not await inner_perm(other['id'], u['id'], 'voice'):
         raise HTTPException(403, 'This person has turned off voice notes from you')
-    if secret and not await _dm_secret(dm_room(u['id'], other['id'])):
-        raise HTTPException(403, 'Secret chat is off')
+    secret = other['id'] != u['id'] and await _dm_secret(dm_room(u['id'], other['id']))
     text = (body.text or '').strip()
     if not text and not body.media_url:
         raise HTTPException(400, 'Empty message')
@@ -2907,7 +2901,7 @@ async def unread(u: dict = Depends(get_current_user)):
         if (oid, secret) in seen:
             continue
         seen.add((oid, secret))
-        if secret and not await _dm_secret(dm_room(u['id'], oid)):
+        if secret != (oid != u['id'] and await _dm_secret(dm_room(u['id'], oid))):
             continue
         room = dm_room(u['id'], oid, secret)
         since = await read_marker('dm', room, u['id'])
@@ -3538,7 +3532,7 @@ async def ws_dm(ws: WebSocket, handle: str):
     other = await db.profiles.find_one({'handle': handle})
     if not other:
         await ws.close(code=1008); return
-    room = dm_room(me_id, other['id'], ws.query_params.get('secret') == '1')
+    room = dm_room(me_id, other['id'], other['id'] != me_id and await _dm_secret(dm_room(me_id, other['id'])))
     await manager.connect(room, ws)
     try:
         while True:

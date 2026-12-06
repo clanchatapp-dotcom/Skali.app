@@ -27,6 +27,7 @@ export default function Profile() {
   const [tab, setTab] = useState<Tab>('media')
   const [loading, setLoading] = useState(true)
   const [uploadingAvatar, setUploadingAvatar] = useState(false)
+  const [uploadingBanner, setUploadingBanner] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   const [offers, setOffers] = useState<any>(null)
   const [buy, setBuy] = useState<null | 'sub' | 'tip'>(null)
@@ -87,6 +88,19 @@ export default function Profile() {
     e.target.value = ''
   }
 
+  const onBannerPick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setUploadingBanner(true)
+    try {
+      const { signed_url } = await api.upload(file)
+      await api.updateProfile({ banner_url: signed_url })
+      await load()
+    } catch { alert('Could not upload banner. Please try again.') }
+    setUploadingBanner(false)
+    e.target.value = ''
+  }
+
   if (loading) return <div className="h-full grid place-items-center text-slate-500"><Loader2 className="h-6 w-6 animate-spin" /></div>
   if (!p) return <div className="h-full grid place-items-center text-center text-slate-500 px-6">User not found.</div>
 
@@ -135,8 +149,15 @@ export default function Profile() {
       {/* Compact profile summary */}
       <section className="border-b border-edge bg-ink webd:lg:bg-transparent webd:lg:border-b-0">
         <div className="relative mx-3 mt-3 h-28 webd:lg:mx-4 webd:lg:mt-4 webd:lg:h-48 rounded-[22px] overflow-hidden ring-1 ring-brand/30" data-testid="web-profile-cover">
-          <img src={COVER_ART} alt="" className="h-full w-full object-cover" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[rgb(var(--ink))] via-transparent to-transparent" />
+          <img src={p.banner_url || COVER_ART} alt="" className="h-full w-full object-cover" data-testid="profile-banner-img" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[rgb(var(--ink))] via-transparent to-transparent pointer-events-none" />
+          {p.is_self && (
+            <label data-testid="profile-banner-edit" className="absolute top-2 right-2 h-9 px-3 rounded-full bg-black/55 backdrop-blur-md ring-1 ring-white/20 flex items-center gap-1.5 text-xs font-semibold text-white cursor-pointer hover:bg-black/70 transition-colors">
+              {uploadingBanner ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Camera className="h-3.5 w-3.5" />}
+              Edit banner
+              <input type="file" accept="image/*" className="hidden" onChange={onBannerPick} disabled={uploadingBanner} data-testid="profile-banner-input" />
+            </label>
+          )}
         </div>
         <div className="max-w-3xl mx-auto px-4 sm:px-6 pt-3 pb-2.5 webd:lg:-mt-16 webd:lg:relative webd:lg:max-w-none webd:lg:mx-4 webd:lg:webd-card webd:lg:rounded-t-none webd:lg:px-6">
           {/* Avatar + identity row */}

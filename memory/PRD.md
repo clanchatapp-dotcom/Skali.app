@@ -208,3 +208,4 @@ repo (android/ + all root files), re-implemented the feature in canonical `/app/
 
 ## 2026-12 — New app look (phones + apps + web)
 - Indigo/violet palette on all screens (index.css 'New app look'; violet accent now 99 72 255 in lib/theme.ts; native status bar #09081f). MobileAppBar (logo/search/bell) on Feed + Find; Find shows People You May Know cards + Popular Interests on phones; Create sheet icon tiles + Cancel; profile cover on phones. Tested iteration_38 (brand override, light logo, tile text fixed after).
+- 2026-12-06: Editable profile banner (banner_url), Activity pill removed from Messages header, secret chat leaves no trace when switched off (hidden from lists/unread/history, sending blocked; data kept for legal).

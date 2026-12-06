@@ -21,7 +21,7 @@ function PopularInterests() {
               <div className="absolute inset-0 bg-gradient-to-t from-[#0b0a24] via-[#0b0a24]/30 to-transparent" />
               <Link to={`/interest/${encodeURIComponent(c.name)}`} className="absolute inset-0" aria-label={c.name} />
               <div className="absolute left-2 lg:left-3 bottom-2 lg:bottom-2.5 right-2 lg:right-12 pointer-events-none !text-white">
-                <div className="text-xs lg:text-base font-semibold capitalize truncate !text-white">{c.name}</div>
+                <div className="text-[11px] leading-tight lg:text-base font-semibold capitalize line-clamp-2 [overflow-wrap:anywhere] lg:line-clamp-1 !text-white">{c.name}</div>
                 <div className="text-[11px] !text-slate-200">{fmtCount(c.people)} {c.people === 1 ? "person" : "people"}</div>
               </div>
               <button onClick={() => toggle(c)} data-testid={`web-interest-join-${c.key}`} aria-label={c.following ? 'Leave' : 'Join'}

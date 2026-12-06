@@ -205,3 +205,6 @@ repo (android/ + all root files), re-implemented the feature in canonical `/app/
 ## 2026-12 — Web desktop redesign (website only, >=1024px)
 - html.skali-web (main.tsx, non-native) + Tailwind variant webd:. Indigo/violet glass theme (index.css bottom), glass sidebar, DesktopTopBar (tabs/search/bell/avatar), right rail Suggested Groups (interest communities, shared store useCommunities), Find: Popular Interests tiles + Suggested People, Groups: Trending Groups, Connections: Find People card, Profile: nebula cover + About/Friends/Photos panels.
 - New endpoints: GET /api/discover/interests, /api/discover/people, /api/users/{handle}/about. Phones/native unchanged. Testing iteration_37 (5 defects fixed after).
+
+## 2026-12 — New app look (phones + apps + web)
+- Indigo/violet palette on all screens (index.css 'New app look'; violet accent now 99 72 255 in lib/theme.ts; native status bar #09081f). MobileAppBar (logo/search/bell) on Feed + Find; Find shows People You May Know cards + Popular Interests on phones; Create sheet icon tiles + Cancel; profile cover on phones. Tested iteration_38 (brand override, light logo, tile text fixed after).

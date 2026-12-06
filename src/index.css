@@ -401,3 +401,4 @@ html:not(.light) body {
     radial-gradient(700px 460px at 60% 110%, rgba(124, 58, 237, .16) 0%, transparent 60%),
     rgb(var(--ink));
 }
+html.light [data-testid="mobile-appbar"] img { filter: invert(1); }

@@ -1,0 +1,31 @@
+{
+  "summary": "Frontend-only test of the new phone look at 390x844, plus checks at 768x1024 and 1600x900, logged in as demo_nova. Working: the phone top bar on Feed and Find (logo image loads, 'Skali' text, search goes to /search, bell goes to /activity); the feed tabs General/Following/Interests switch (aria-selected changes); the 'My Feed' title is hidden on phones and shown at 768px and up; the feed list starts below the pinned header without overlap; the Find panels show on phones; the 'People You May Know' cards (demogp, demoalex, demoemma, demomike, demosarah) - Add Friend calls POST /api/follow/demogp (200) and changes to a disabled 'Following' button; the Popular Interests grid shows 6 tiles, 4 per row (83x96 each), with white names and a 24px join button at the top right - Join calls POST /api/interests/travel and Leave calls DELETE (both 200), and the label switches between Join and Leave; the Create sheet - Cancel closes it, and Create post opens the composer; the profile cover banner (112px high, top of page) plus the MEDIA/WALL/BOARDS/AUDIO tabs and Settings (goes to /settings); desktop at 1600x900 - top bar, right rail, Find panels with People You May Know, profile cover 192px with left/about/friends/photos panels, and the phone top bar is display:none. Found 1 spec mismatch (brand colour) and 2 small design issues.",
+  "backend_issues": {"critical": [], "minor": []},
+  "frontend_issues": {
+    "ui_bugs": [
+      {"component": "Theme / accent (src/lib/theme.ts applyTheme)", "issue": "The brand colour on <html> is 109 94 252, not 99 72 255. applyTheme() always sets an inline --brand from ACCENTS.violet (109 94 252, d600 91 77 240, d700 74 61 214), and an inline style overrides the new 'html:not(.light) { --brand: 99 72 255 }' rule in index.css. --ink is correct (9 8 31). Result: the new violet brand never applies, on any screen size.", "selector": "html[style*='--brand']", "priority": "MEDIUM"}
+    ],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Phone top bar in light theme (Feed/Find)", "issues": ["/logo_mark.png is a light/white mark and can barely be seen on the white background (html.light). It needs a dark version or a filter in light mode."]},
+      {"screen": "Find > Popular Interests on phone", "issues": ["'photography' is cut off to 'Photogra...' in the 83px tiles (scrollWidth 72 > 67). Minor; a smaller font or a 2-line clamp would fix it."]}
+    ]
+  },
+  "test_report_links": [],
+  "action_items": [
+    "Make --brand 99 72 255 actually apply: either update ACCENTS.violet in src/lib/theme.ts to rgb '99 72 255' / d600 '86 58 242' / d700 '72 46 222' (and hex #6348ff), or stop setting the inline --brand when the accent is the default violet",
+    "Light theme: give the MobileAppBar logo a version that can be seen (dark mark or invert filter under html.light)",
+    "Optional: let interest tile names wrap or shrink on phones so 'Photography' fits"
+  ],
+  "critical_code_review_comments": [
+    "MobileAppBar fetches api.unread() once on mount and never refreshes it. Layout already polls unread, so the bell count can be stale or out of step with the nav badges. Consider sharing that state.",
+    "The Create sheet shows only 'Create post' on web (Live story is conditional), so the 'icon tiles' grid from the mockup is a single row - check that this is intended.",
+    "Profile tabs (media/wall/boards/audio) have no data-testid."
+  ],
+  "updated_files": [],
+  "success_rate": {"backend": "N/A (skipped)", "frontend": "95% - all requested flows work; the brand colour is not what the spec asks for"},
+  "seed_data_creation": "None. Followed demogp from demo_nova and then unfollowed it (DELETE /api/follow/demogp, 200). Joined the travel interest and then left it. State is back to how it started.",
+  "retest_needed": false,
+  "should_main_agent_self_test": true,
+  "context_for_next_testing_agent": "Vite app in /app/src. Log in via localStorage cc_token (demo_nova). The feed tab testids are feed-tab-general, feed-tab-followers, feed-tab-interests (the label is 'Following' but the key is 'followers'). Bottom nav testids: bottom-nav-feed/find/create/messages/me. Not verified: the bell badge (mobile-appbar-bell-count), because /api/unread returns activity 0 for demo_nova. Native iOS/Android status bar (#09081f) was not testable."
+}

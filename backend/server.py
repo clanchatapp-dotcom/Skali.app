@@ -809,7 +809,7 @@ async def read_marker(scope: str, key: str, uid: str) -> str:
 
 
 async def dm_unread_count(room: str, uid: str, since: str) -> int:
-    q = {'room': room, 'sender_id': {'$ne': uid}}
+    q = {'room': room, 'sender_id': {'$ne': uid}, 'hidden_for': {'$ne': uid}}
     if since:
         q['created_at'] = {'$gt': since}
     return await db.dms.count_documents(q)
@@ -2553,6 +2553,16 @@ async def delete_dm(handle: str, message_id: str, u: dict = Depends(get_current_
     await manager.broadcast(m['room'], {'type': 'dm_deleted', 'id': message_id})
     return {'ok': True}
 
+@app.delete('/api/dms/{handle}')
+async def delete_dm_conversation(handle: str, u: dict = Depends(get_current_user)):
+    # Deletes the conversation for this user only; the other person keeps theirs and records stay for legal review.
+    other = await db.profiles.find_one({'handle': handle})
+    if not other:
+        raise HTTPException(404, 'User not found')
+    rooms = [dm_room(u['id'], other['id']), dm_room(u['id'], other['id'], True)]
+    res = await db.dms.update_many({'room': {'$in': rooms}}, {'$addToSet': {'hidden_for': u['id']}})
+    return {'ok': True, 'removed': res.modified_count}
+
 @app.get('/api/trending')
 async def trending(u: dict = Depends(get_current_user)):
     since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
@@ -2592,7 +2602,7 @@ async def search(q: str = '', u: dict = Depends(get_current_user)):
 @app.get('/api/dms')
 async def dm_threads(u: dict = Depends(get_current_user)):
     seen = {}
-    async for m in db.dms.find({'participants': u['id']}).sort('created_at', -1).limit(400):
+    async for m in db.dms.find({'participants': u['id'], 'hidden_for': {'$ne': u['id']}}).sort('created_at', -1).limit(400):
         other = [p for p in m['participants'] if p != u['id']]
         oid = other[0] if other else u['id']
         secret = bool(m.get('secret'))
@@ -2620,7 +2630,7 @@ async def dm_history(handle: str, secret: bool = False, u: dict = Depends(get_cu
     secret = other['id'] != u['id'] and await _dm_secret(dm_room(u['id'], other['id']))  # toggle decides which chat shows
     room = dm_room(u['id'], other['id'], secret)
     out = []
-    async for m in db.dms.find({'room': room}).sort('created_at', 1).limit(300):
+    async for m in db.dms.find({'room': room, 'hidden_for': {'$ne': u['id']}}).sort('created_at', 1).limit(300):
         # Silently hide messages that were deleted or one-time media that's already been viewed.
         if m.get('deleted') or (m.get('view_once') and m.get('view_once_viewed')):
             continue
@@ -2894,7 +2904,7 @@ async def pin_dm(handle: str, message_id: str, u: dict = Depends(get_current_use
 @app.get('/api/unread')
 async def unread(u: dict = Depends(get_current_user)):
     dm_total, seen = 0, set()
-    async for m in db.dms.find({'participants': u['id']}).sort('created_at', -1).limit(400):
+    async for m in db.dms.find({'participants': u['id'], 'hidden_for': {'$ne': u['id']}}).sort('created_at', -1).limit(400):
         other = [p for p in m['participants'] if p != u['id']]
         oid = other[0] if other else u['id']
         secret = bool(m.get('secret'))

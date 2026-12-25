@@ -650,6 +650,8 @@ export const api = {
       method: 'DELETE',
     }),
 
+  deleteDmConversation: (handle: string) =>
+    req(`/dms/${handle}`, { method: "DELETE" }),
   deleteDm: (handle: string, id: string) =>
     req(`/dms/${handle}/${id}`, {
       method: 'DELETE',

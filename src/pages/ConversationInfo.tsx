@@ -17,7 +17,8 @@ import {
   X,
   Loader2,
   ImageOff,
-  Lock
+  Lock,
+  Trash2
 } from 'lucide-react'
 
 export default function ConversationInfo() {
@@ -186,6 +187,19 @@ export default function ConversationInfo() {
               <SecretChatToggle handle={handle} />
               <p className="px-4 pb-3 text-xs text-slate-500">While on, a secret conversation replaces this chat for both of you. Its media can't be saved and alerts only say "Someone sent you a message". Turn it off to switch back to your original chat.</p>
             </div>
+          )}
+
+          {handle && (
+            <button
+              data-testid="delete-conversation-btn"
+              onClick={async () => {
+                if (!confirm('Delete this conversation? It will be removed from your messages. The other person keeps their copy.')) return
+                try { await api.deleteDmConversation(handle); nav('/messages', { replace: true }) } catch (e: any) { alert(e.message) }
+              }}
+              className="w-full flex items-center gap-3 px-4 py-3 rounded-2xl bg-panel border border-red-500/30 text-left text-sm font-semibold text-red-400 hover:bg-red-500/10 transition-colors">
+              <Trash2 className="h-4 w-4" />
+              Delete conversation
+            </button>
           )}
 
           {/* Search this conversation */}

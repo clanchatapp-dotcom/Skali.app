@@ -6,14 +6,17 @@ import {
   useLocalParticipant,
   useTracks,
   useConnectionState,
+  useRoomContext,
 } from '@livekit/components-react'
-import { ConnectionState, Track } from 'livekit-client'
+import { ConnectionState, Track, RoomEvent, RemoteTrackPublication, RemoteParticipant } from 'livekit-client'
 import { api } from '../lib/api'
-import { startCallAudio, endCallAudio, setCallSpeakerOn } from '../lib/callAudio'
+import { startCallAudio, endCallAudio, setCallSpeakerOn, isNativeAndroid } from '../lib/callAudio'
 import {
   X, Loader2, Mic, MicOff, Video, VideoOff,
-  PhoneOff, RotateCcw, Volume2, VolumeX,
+  PhoneOff, RotateCcw, Volume2, VolumeX, Speaker,
 } from 'lucide-react'
+
+const HANGUP = new TextEncoder().encode(JSON.stringify({ type: 'hangup' }))
 
 type CallMedia = 'audio' | 'video'
 
@@ -32,9 +35,10 @@ function formatDuration(totalSeconds: number) {
 }
 
 function CallScreen({
-  peer, media, onClose,
-}: { peer?: string; media: CallMedia; onClose: () => void }) {
+  peer, media, roomName, onClose,
+}: { peer?: string; media: CallMedia; roomName: string; onClose: () => void }) {
   const { localParticipant } = useLocalParticipant()
+  const room = useRoomContext()
 
   // ✅ Derive "connected" from the actual LiveKit room state.
   //    This is the fix for "Connecting…" forever.
@@ -48,9 +52,52 @@ function CallScreen({
   const [cameraEnabled, setCameraEnabled] = useState(media === 'video')
   const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user')
 
-  // Default: video calls -> loudspeaker, voice calls -> earpiece (matches native
-  // phone behaviour so audio calls aren't blasted through the speaker).
+  // Default: video calls -> loudspeaker, voice calls -> earpiece (native Android only).
   const [speakerOn, setSpeakerOn] = useState(media === 'video')
+  // Sound off = stop hearing the other person (only affects me).
+  const [soundOff, setSoundOff] = useState(false)
+
+  // Hanging up: tell the other side, then leave. Their screen closes too.
+  const hangUp = async () => {
+    try { await localParticipant.publishData(HANGUP, { reliable: true }) } catch { /* ignore */ }
+    // Hung up before they answered: stop their phone ringing.
+    if (peer && room.remoteParticipants.size === 0) api.callCancel(peer.replace(/^@/, ''), roomName).catch(() => {})
+    onClose()
+  }
+
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  // Close my call when the other person hangs up or leaves the room.
+  useEffect(() => {
+    const onClose = () => closeRef.current()
+    let joined = room.remoteParticipants.size > 0
+    const onJoin = () => { joined = true }
+    const onLeave = () => { if (joined && room.remoteParticipants.size === 0) onClose() }
+    const onData = (payload: Uint8Array) => {
+      try { if (JSON.parse(new TextDecoder().decode(payload)).type === 'hangup') onClose() } catch { /* ignore */ }
+    }
+    room.on(RoomEvent.ParticipantConnected, onJoin)
+    room.on(RoomEvent.ParticipantDisconnected, onLeave)
+    room.on(RoomEvent.DataReceived, onData)
+    return () => {
+      room.off(RoomEvent.ParticipantConnected, onJoin)
+      room.off(RoomEvent.ParticipantDisconnected, onLeave)
+      room.off(RoomEvent.DataReceived, onData)
+    }
+  }, [room])
+
+  // Apply "sound off" to every remote audio track, including ones that arrive later.
+  useEffect(() => {
+    const apply = () => room.remoteParticipants.forEach(p =>
+      p.audioTrackPublications.forEach(pub => (pub as RemoteTrackPublication).setEnabled(!soundOff)))
+    apply()
+    const onPub = (pub: RemoteTrackPublication, _p: RemoteParticipant) => {
+      if (pub.kind === Track.Kind.Audio) pub.setEnabled(!soundOff)
+    }
+    room.on(RoomEvent.TrackPublished, onPub)
+    room.on(RoomEvent.TrackSubscribed, apply)
+    return () => { room.off(RoomEvent.TrackPublished, onPub); room.off(RoomEvent.TrackSubscribed, apply) }
+  }, [room, soundOff])
 
   const cameraTracks = useTracks([Track.Source.Camera], { onlySubscribed: true })
 
@@ -86,9 +133,10 @@ function CallScreen({
   }, [connected])
 
   const toggleMic = async () => {
+    const nextMuted = !micMuted
     try {
-      const enabled = await localParticipant.setMicrophoneEnabled(micMuted)
-      setMicMuted(!enabled)
+      await localParticipant.setMicrophoneEnabled(!nextMuted)
+      setMicMuted(nextMuted)
     } catch (e) { console.error('mic toggle:', e) }
   }
 
@@ -120,8 +168,6 @@ function CallScreen({
   const toggleSpeaker = () => {
     const next = !speakerOn
     setSpeakerOn(next)
-    // Route audio to loudspeaker vs earpiece on Android. RoomAudioRenderer
-    // still handles the on/off volume in the WebView.
     void setCallSpeakerOn(next)
   }
 
@@ -136,7 +182,7 @@ function CallScreen({
       {/* Plays every remote participant's audio track. Without this, LiveKit
           never attaches remote audio to the page, so you would see video but
           hear nothing. Volume is driven by the speaker toggle below. */}
-      <RoomAudioRenderer volume={speakerOn ? 1 : 0} />
+      <RoomAudioRenderer muted={soundOff} />
       {media === 'video' ? (
         <>
           <div className="absolute inset-0">
@@ -165,7 +211,7 @@ function CallScreen({
                 </div>
                 <div className="text-white/70 text-sm mt-0.5">{statusLabel}</div>
               </div>
-              <button onClick={onClose}
+              <button onClick={hangUp} data-testid="call-close-btn"
                 className="h-10 w-10 rounded-full bg-black/40 backdrop-blur grid place-items-center text-white"
                 aria-label="Close call">
                 <X className="h-5 w-5" />
@@ -202,18 +248,26 @@ function CallScreen({
       )}
 
       <div className="absolute bottom-0 left-0 right-0 z-30 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
-        <div className="flex items-center justify-center gap-4 px-5">
-          <button onClick={toggleMic}
+        <div className="flex items-center justify-center gap-3 px-4">
+          <button onClick={toggleMic} data-testid="call-mic-btn"
             className={`h-14 w-14 rounded-full grid place-items-center text-white transition ${micMuted ? 'bg-white' : 'bg-white/15 backdrop-blur'}`}
             aria-label={micMuted ? 'Unmute microphone' : 'Mute microphone'}>
             {micMuted ? <MicOff className="h-6 w-6 text-black" /> : <Mic className="h-6 w-6" />}
           </button>
 
-          <button onClick={toggleSpeaker}
-            className={`h-14 w-14 rounded-full grid place-items-center text-white transition ${speakerOn ? 'bg-white/15 backdrop-blur' : 'bg-white'}`}
-            aria-label={speakerOn ? 'Speaker on' : 'Speaker off'}>
-            {speakerOn ? <Volume2 className="h-6 w-6" /> : <VolumeX className="h-6 w-6 text-black" />}
+          <button onClick={() => setSoundOff(v => !v)} data-testid="call-sound-btn"
+            className={`h-14 w-14 rounded-full grid place-items-center text-white transition ${soundOff ? 'bg-white' : 'bg-white/15 backdrop-blur'}`}
+            aria-label={soundOff ? 'Turn sound on' : 'Turn sound off'}>
+            {soundOff ? <VolumeX className="h-6 w-6 text-black" /> : <Volume2 className="h-6 w-6" />}
           </button>
+
+          {isNativeAndroid() && (
+            <button onClick={toggleSpeaker} data-testid="call-speaker-btn"
+              className={`h-14 w-14 rounded-full grid place-items-center transition ${speakerOn ? 'bg-white text-black' : 'bg-white/15 backdrop-blur text-white'}`}
+              aria-label={speakerOn ? 'Use earpiece' : 'Use loudspeaker'}>
+              <Speaker className="h-6 w-6" />
+            </button>
+          )}
 
           {media === 'video' && (
             <>
@@ -230,7 +284,7 @@ function CallScreen({
             </>
           )}
 
-          <button onClick={onClose}
+          <button onClick={hangUp} data-testid="call-end-btn"
             className="h-16 w-16 rounded-full bg-red-600 hover:bg-red-500 grid place-items-center text-white shadow-xl"
             aria-label="End call">
             <PhoneOff className="h-7 w-7" />
@@ -323,7 +377,7 @@ export default function CallModal({
             style={{ height: '100%', width: '100%' }}
             onDisconnected={onClose}
           >
-            <CallScreen peer={peer} media={media} onClose={onClose} />
+            <CallScreen peer={peer} media={media} roomName={room} onClose={onClose} />
           </LiveKitRoom>
         </div>
       )}

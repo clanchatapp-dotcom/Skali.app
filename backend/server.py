@@ -3322,7 +3322,26 @@ async def call_cancel(body: CallSignal, u: dict = Depends(get_current_user)):
         raise HTTPException(404, 'User not found')
     await manager.broadcast('user:' + other['id'],
                             {'type': 'call_cancelled', 'room': body.room, 'from': u['handle']})
+    await push_call_cancel_to_user(other['id'], body.room)
     return {'ok': True}
+
+
+async def push_call_cancel_to_user(user_id: str, room: str):
+    # Android: silent data push so a locked / closed phone stops ringing.
+    if not _init_fcm():
+        return
+    try:
+        from firebase_admin import messaging
+        async for d in db.device_tokens.find({'user_id': user_id}):
+            if (d.get('platform') or 'android') != 'android':
+                continue
+            try:
+                messaging.send(messaging.Message(token=d['token'], data={'type': 'call_cancelled', 'room': room},
+                                                 android=messaging.AndroidConfig(priority='high', ttl=30)))
+            except Exception:
+                pass
+    except Exception as e:
+        log.info(f'push_call_cancel_to_user failed: {e}')
 
 
 @app.post('/api/call/decline')

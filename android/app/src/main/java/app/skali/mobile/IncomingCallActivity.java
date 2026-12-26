@@ -3,8 +3,10 @@ package app.skali.mobile;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.app.NotificationManager;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -57,19 +59,30 @@ public class IncomingCallActivity extends Activity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true);
             setTurnScreenOn(true);
-            KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-            if (km != null) km.requestDismissKeyguard(this, null);
         } else {
             getWindow().addFlags(
                     WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                  | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-                  | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
-                  | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+                  | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         setContentView(R.layout.activity_incoming_call);
+        IntentFilter f = new IntentFilter(CallMessagingService.ACTION_STOP_RINGING);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(stopReceiver, f, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(stopReceiver, f);
         renderCaller(getIntent());
         handleAction(getIntent());
+    }
+
+    // Caller hung up or the call was answered elsewhere: close this screen.
+    private final BroadcastReceiver stopReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { finish(); }
+    };
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(stopReceiver); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     @Override
@@ -142,6 +155,17 @@ public class IncomingCallActivity extends Activity {
         open.putExtra(EXTRA_HANDLE,  handle == null ? "" : handle);
         open.putExtra(EXTRA_MEDIA,   media  == null ? "video" : media);
         open.putExtra(EXTRA_CALL_ID, callId == null ? "" : callId);
+
+        // Phone locked: ask to unlock first, then open the call in the app.
+        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && km != null && km.isKeyguardLocked()) {
+            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { startActivity(open); finish(); }
+                @Override public void onDismissCancelled() { /* stay on the ringing screen */ }
+                @Override public void onDismissError() { startActivity(open); finish(); }
+            });
+            return;
+        }
         startActivity(open);
         finish();
     }

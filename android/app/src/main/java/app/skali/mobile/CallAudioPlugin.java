@@ -1,7 +1,11 @@
 package app.skali.mobile;
 
+import android.app.Activity;
+import android.app.NotificationManager;
 import android.content.Context;
+import android.content.Intent;
 import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.os.Build;
@@ -92,6 +96,9 @@ public class CallAudioPlugin extends Plugin {
             }
 
             manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            // Volume buttons control the call volume, not media.
+            Activity act = getActivity();
+            if (act != null) act.runOnUiThread(() -> act.setVolumeControlStream(AudioManager.STREAM_VOICE_CALL));
             active = true;
             call.resolve();
         } catch (Exception e) {
@@ -109,8 +116,11 @@ public class CallAudioPlugin extends Plugin {
             }
 
             try {
+                if (Build.VERSION.SDK_INT >= 31) manager.clearCommunicationDevice();
                 manager.setSpeakerphoneOn(previousSpeakerOn);
             } catch (Exception ignored) { /* not fatal */ }
+            Activity act = getActivity();
+            if (act != null) act.runOnUiThread(() -> act.setVolumeControlStream(AudioManager.USE_DEFAULT_STREAM_TYPE));
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 if (focusRequest != null) {
@@ -143,10 +153,25 @@ public class CallAudioPlugin extends Plugin {
                 call.reject("AudioManager unavailable");
                 return;
             }
-            manager.setSpeakerphoneOn(on != null && on);
+            boolean speaker = on != null && on;
+            if (Build.VERSION.SDK_INT >= 31) {
+                // Android 12+: pick the speaker or earpiece as the call output device.
+                int want = speaker ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+                for (AudioDeviceInfo d : manager.getAvailableCommunicationDevices()) {
+                    if (d.getType() == want) { manager.setCommunicationDevice(d); break; }
+                }
+            } else {
+                manager.setSpeakerphoneOn(speaker);
+            }
             call.resolve();
         } catch (Exception e) {
             call.reject("setSpeakerOn failed: " + e.getMessage(), e);
         }
+    }
+
+    @PluginMethod
+    public void stopRinging(final PluginCall call) {
+        CallMessagingService.stopRinging(getContext());
+        call.resolve();
     }
 }

@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { Phone, PhoneOff, Video } from 'lucide-react'
 import { Avatar } from '../lib/ui'
+import { isNativeAndroid, stopRinging } from '../lib/callAudio'
 
 export type IncomingCall = {
   room: string
@@ -21,6 +22,8 @@ export default function IncomingCallScreen({ call, onAccept, onDecline }: {
     // Generate a repeating two-tone ringtone with the Web Audio API so we don't
     // need to bundle an audio asset. Wrapped in try/catch for autoplay policies.
     let stopped = false
+    // Native Android already rings through the phone's ringtone (ringer volume), so skip the web tone.
+    if (isNativeAndroid()) return () => { void stopRinging() }
     try {
       const AC = (window as any).AudioContext || (window as any).webkitAudioContext
       if (AC) {

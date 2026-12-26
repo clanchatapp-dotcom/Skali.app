@@ -11,11 +11,12 @@ interface CallAudioPlugin {
   startCall(): Promise<void>
   endCall(): Promise<void>
   setSpeakerOn(options: { on: boolean }): Promise<void>
+  stopRinging(): Promise<void>
 }
 
 const Plugin = registerPlugin<CallAudioPlugin>('CallAudio')
 
-const isNativeAndroid = () => Capacitor.getPlatform() === 'android'
+export const isNativeAndroid = () => Capacitor.getPlatform() === 'android'
 
 export async function startCallAudio() {
   if (!isNativeAndroid()) return
@@ -30,4 +31,10 @@ export async function endCallAudio() {
 export async function setCallSpeakerOn(on: boolean) {
   if (!isNativeAndroid()) return
   try { await Plugin.setSpeakerOn({ on }) } catch { /* ignore */ }
+}
+
+// Clears the native ringing call notification (it rings on the phone's ringer volume).
+export async function stopRinging() {
+  if (!isNativeAndroid()) return
+  try { await Plugin.stopRinging() } catch { /* ignore */ }
 }

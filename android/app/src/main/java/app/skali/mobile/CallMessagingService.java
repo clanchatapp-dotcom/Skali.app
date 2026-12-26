@@ -59,6 +59,10 @@ public class CallMessagingService
             }
             return; // never fall through to Capacitor for call rings
         }
+        if ("call_cancelled".equals(type)) {
+            stopRinging(getApplicationContext());  // caller hung up before it was answered
+            return;
+        }
 
         // Everything else keeps its existing behaviour.
         super.onMessageReceived(remoteMessage);
@@ -154,6 +158,20 @@ public class CallMessagingService
         NotificationManager nm = (NotificationManager)
                 ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(notifId, b.build());
+    }
+
+    public static final String ACTION_STOP_RINGING = "app.skali.mobile.STOP_RINGING";
+
+    // Removes every ringing call notification and closes the incoming-call screen.
+    public static void stopRinging(Context ctx) {
+        NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            for (android.service.notification.StatusBarNotification n : nm.getActiveNotifications()) {
+                Notification note = n.getNotification();
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || CHANNEL_ID_CALLS.equals(note.getChannelId())) nm.cancel(n.getId());
+            }
+        }
+        ctx.sendBroadcast(new Intent(ACTION_STOP_RINGING).setPackage(ctx.getPackageName()));
     }
 
     private void ensureCallChannel(Context ctx) {

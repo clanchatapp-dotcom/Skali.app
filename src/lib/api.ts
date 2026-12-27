@@ -854,6 +854,8 @@ export const api = {
   pushClientError: (platform: string, error: string) =>
     req('/push/client-error', { method: 'POST', body: j({ platform, error }) }),
   pushTest: () => req('/push/test', { method: 'POST' }),
+  pushTestCall: () => req('/push/test-call', { method: 'POST' }),
+  pushTestCallResult: () => req('/push/test-call') as Promise<{ report: { channel: string; ok: boolean; error?: string }[] | null; at?: string }>,
   unregisterPush: (token: string) =>
     req(`/push/register/${encodeURIComponent(token)}`, {
       method: 'DELETE',

@@ -3442,7 +3442,8 @@ async def push_call_ring_to_user(user_id: str,
                                  media: str,
                                  caller_handle: str,
                                  caller_name: str,
-                                 caller_avatar: Optional[str]) -> Optional[str]:
+                                 caller_avatar: Optional[str],
+                                 report: Optional[list] = None) -> Optional[str]:
     """Best-effort data-only high-priority ring push.
 
     Data-only messages are what let our own CallMessagingService run and
@@ -3456,8 +3457,10 @@ async def push_call_ring_to_user(user_id: str,
     # iPhone: phone-style CallKit ring via a VoIP push (works with the app closed).
     voip_ok = await send_voip_push(user_id, {
         'type': 'incoming_call', 'uuid': call_uuid(room), 'room': room, 'media': media or 'video',
-        'from_handle': caller_handle or '', 'from_name': caller_name or caller_handle or ''})
+        'from_handle': caller_handle or '', 'from_name': caller_name or caller_handle or ''}, report)
     if not _init_fcm():
+        if report is not None:
+            report.append({'channel': 'firebase', 'ok': False, 'error': 'Server has no Firebase credentials'})
         return call_id
     try:
         from firebase_admin import messaging
@@ -3472,6 +3475,7 @@ async def push_call_ring_to_user(user_id: str,
             'from_avatar': caller_avatar or '',
             'call_id':     call_id,
         }
+        plat = {d['token']: d.get('platform') async for d in db.device_tokens.find({'user_id': user_id})}
         for tk in tokens:
             try:
                 messaging.send(messaging.Message(
@@ -3490,7 +3494,11 @@ async def push_call_ring_to_user(user_id: str,
                                                      body=f"{caller_name or caller_handle} is calling you"),
                             sound='default'))),
                 ))
+                if report is not None:
+                    report.append({'channel': plat.get(tk) or 'android', 'ok': True})
             except Exception as se:
+                if report is not None:
+                    report.append({'channel': plat.get(tk) or 'android', 'ok': False, 'error': f'{type(se).__name__}: {se}'[:300]})
                 if 'Unregistered' in type(se).__name__ or 'NotRegistered' in str(se):
                     await db.device_tokens.delete_one({'user_id': user_id, 'token': tk})
     except Exception as e:
@@ -3520,14 +3528,18 @@ def _apns_auth() -> Optional[str]:
     return _apns_jwt['token']
 
 
-async def send_voip_push(user_id: str, payload: dict) -> bool:
+async def send_voip_push(user_id: str, payload: dict, report: Optional[list] = None) -> bool:
     # VoIP pushes go straight to Apple (Firebase can't send them); returns True if any phone got it.
     try:
         auth = _apns_auth()
     except Exception as e:
         log.info(f'APNs key invalid: {e}')
+        if report is not None:
+            report.append({'channel': 'iphone call screen', 'ok': False, 'error': f'Apple key is invalid: {e}'[:200]})
         return False
     if not auth:
+        if report is not None and await db.voip_tokens.count_documents({'user_id': user_id}):
+            report.append({'channel': 'iphone call screen', 'ok': False, 'error': 'Server is missing the Apple APNs key (APNS_KEY_P8 / APNS_KEY_ID / APNS_TEAM_ID)'})
         return False
     topic = (os.environ.get('IOS_BUNDLE_ID') or 'app.skali.mobile') + '.voip'
     headers = {'authorization': f'bearer {auth}', 'apns-topic': topic, 'apns-push-type': 'voip',
@@ -3540,8 +3552,12 @@ async def send_voip_push(user_id: str, payload: dict) -> bool:
                     r = await c.post(f"{host}/3/device/{d['token']}", headers=headers, json=payload)
                     if r.status_code == 200:
                         sent = True
+                        if report is not None:
+                            report.append({'channel': 'iphone call screen', 'ok': True})
                         break
                     reason = (r.json() if r.content else {}).get('reason', '')
+                    if report is not None and (reason != 'BadDeviceToken' or 'sandbox' in host):
+                        report.append({'channel': 'iphone call screen', 'ok': False, 'error': f'Apple said {r.status_code} {reason}'})
                     if r.status_code == 410 or reason == 'Unregistered':
                         await db.voip_tokens.delete_one({'_id': d['_id']})
                         break
@@ -3621,6 +3637,26 @@ async def push_test(u: dict = Depends(get_current_user)):
         except Exception as e:
             out.append({'platform': d.get('platform'), 'ok': False, 'error': f'{type(e).__name__}: {e}'[:300], 'updated_at': d.get('updated_at')})
     return {'server_ready': True, 'devices': out, 'device_errors': diag}
+
+
+@app.post('/api/push/test-call')
+async def push_test_call(u: dict = Depends(get_current_user)):
+    # Rings my own phones after 10 seconds (time to lock the phone) and records what happened.
+    async def run():
+        await asyncio.sleep(10)
+        report: list = []
+        await push_call_ring_to_user(u['id'], 'test-' + uuid.uuid4().hex[:8], 'audio', 'skali', 'Skali test call', None, report)
+        await db.call_tests.update_one({'user_id': u['id']}, {'$set': {
+            'user_id': u['id'], 'report': report, 'at': datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    await db.call_tests.delete_one({'user_id': u['id']})
+    asyncio.create_task(run())
+    return {'ok': True, 'in_seconds': 10}
+
+
+@app.get('/api/push/test-call')
+async def push_test_call_result(u: dict = Depends(get_current_user)):
+    d = await db.call_tests.find_one({'user_id': u['id']}, {'_id': 0, 'user_id': 0})
+    return d or {'report': None}
 
 
 @app.delete('/api/push/register/{token}')

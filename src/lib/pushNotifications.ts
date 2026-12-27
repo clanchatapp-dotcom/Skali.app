@@ -2,7 +2,7 @@
 import { Capacitor, registerPlugin } from '@capacitor/core'
 import { App as CapApp } from '@capacitor/app'
 import { Preferences } from '@capacitor/preferences'
-import { api } from './api'
+import { api, API_BASE } from './api'
 import { supabase } from './supabase'
 import { getWebMessaging } from './firebase'
 import { getToken, onMessage } from 'firebase/messaging'
@@ -49,6 +49,7 @@ type NativeCallPlugin = {
   getPendingCall(): Promise<{ call?: CallAcceptDetail }>
   addListener(ev: string, fn: (d: any) => void): Promise<{ remove: () => void }>
   register?(): Promise<{ token: string }>
+  hasCall?(o: { room: string }): Promise<{ has: boolean }>
 }
 const AndroidCalls = registerPlugin<NativeCallPlugin>('CallAudio')
 const IOSCalls = registerPlugin<NativeCallPlugin>('CallKit')
@@ -65,6 +66,11 @@ function emitAccept(d?: Partial<CallAcceptDetail> | null) {
 let voipToken = ''
 let voipActive = false
 export const iosCallKitActive = () => voipActive
+// True if the iPhone's own call screen picked this call up (checked after a short wait for the VoIP push).
+export async function iosCallKitHas(room: string) {
+  await new Promise(r => setTimeout(r, 2500))
+  try { return !!(await IOSCalls.hasCall!({ room })).has } catch { return false }
+}
 async function registerVoip() {
   if (!voipToken) return
   const { data } = await supabase.auth.getSession()
@@ -87,7 +93,9 @@ function wireNativeCalls(plugin: NativeCallPlugin) {
 
 async function persistCallAuth() {
   try {
+    // Native decline buttons call the same backend the app uses (never the app's local origin).
     const apiBase =
+      API_BASE ||
       (import.meta as any).env?.VITE_API_URL ||
       (window as any).__SKALI_API_BASE__ ||
       window.location.origin

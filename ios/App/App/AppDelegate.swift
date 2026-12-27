@@ -248,6 +248,8 @@ final class CallManager: NSObject, PKPushRegistryDelegate, CXProviderDelegate {
     func provider(_ provider: CXProvider, didActivate audioSession: AVAudioSession) {}
     func provider(_ provider: CXProvider, didDeactivate audioSession: AVAudioSession) {}
 
+    func hasCall(room: String) -> Bool { calls.values.contains { $0.room == room } }
+
     // The app hung up: close the iPhone call screen too.
     func endFromApp(room: String) {
         for (uuid, info) in calls where room.isEmpty || info.room == room {
@@ -278,6 +280,7 @@ public class CallKitPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "register", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPendingCall", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hasCall", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "startCall", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "endCall", returnType: CAPPluginReturnPromise)
     ]
@@ -290,6 +293,11 @@ public class CallKitPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func register(_ call: CAPPluginCall) {
         call.resolve(["token": CallManager.shared.voipToken ?? ""])
+    }
+
+    @objc func hasCall(_ call: CAPPluginCall) {
+        let room = call.getString("room") ?? ""
+        DispatchQueue.main.async { call.resolve(["has": CallManager.shared.hasCall(room: room)]) }
     }
 
     @objc func getPendingCall(_ call: CAPPluginCall) {

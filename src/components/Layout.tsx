@@ -32,7 +32,7 @@ import {
   getToken,
   wsUserUrl
 } from '../lib/api'
-import { configurePush, CallAcceptBus, iosCallKitActive } from '../lib/pushNotifications'
+import { configurePush, CallAcceptBus, iosCallKitActive, iosCallKitHas } from '../lib/pushNotifications'
 import { Avatar } from '../lib/ui'
 import OnboardingTour from './OnboardingTour'
 import LiveAlertBanner from './LiveAlertBanner'
@@ -227,9 +227,7 @@ export default function Layout() {
             m.type ===
             'incoming_call'
           ) {
-            // iPhone shows its own phone-style (CallKit) ringing screen instead.
-            if (iosCallKitActive()) return
-            setActiveCall(cur => {
+            const show = () => setActiveCall(cur => {
               if (cur) return cur
 
               setIncoming({
@@ -242,6 +240,9 @@ export default function Layout() {
 
               return cur
             })
+            // iPhone shows its own phone-style (CallKit) ringing screen; fall back to the in-app one if it didn't.
+            if (iosCallKitActive()) iosCallKitHas(m.room).then(has => { if (!has) show() })
+            else show()
           } else if (m.type === 'live_started' && m.live) {
             setLiveAlert(m.live)
           } else if (

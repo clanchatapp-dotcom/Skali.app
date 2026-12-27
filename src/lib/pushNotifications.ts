@@ -44,6 +44,43 @@ const CallAcceptBus = (() => {
 
 export { CallAcceptBus }
 
+// Native call bridges: Android ringing screen (CallAudio) and iPhone CallKit.
+type NativeCallPlugin = {
+  getPendingCall(): Promise<{ call?: CallAcceptDetail }>
+  addListener(ev: string, fn: (d: any) => void): Promise<{ remove: () => void }>
+  register?(): Promise<{ token: string }>
+}
+const AndroidCalls = registerPlugin<NativeCallPlugin>('CallAudio')
+const IOSCalls = registerPlugin<NativeCallPlugin>('CallKit')
+
+let lastAccept = ''
+function emitAccept(d?: Partial<CallAcceptDetail> | null) {
+  if (!d?.room || !d?.peer) return
+  if (lastAccept === d.room) return  // same answer delivered twice (event + pending)
+  lastAccept = d.room
+  CallAcceptBus.emit({ room: d.room, peer: d.peer, media: (d.media === 'audio' ? 'audio' : 'video') })
+}
+
+// iPhone: phone-style CallKit ringing is used once the VoIP token is registered with the server.
+let voipToken = ''
+let voipActive = false
+export const iosCallKitActive = () => voipActive
+async function registerVoip() {
+  if (!voipToken) return
+  const { data } = await supabase.auth.getSession()
+  if (!data?.session) return
+  try { voipActive = !!(await api.registerVoip(voipToken)).enabled } catch { /* retry on next sign-in */ }
+}
+
+function wireNativeCalls(plugin: NativeCallPlugin) {
+  plugin.getPendingCall().then(r => emitAccept(r?.call)).catch(() => {})
+  plugin.addListener('callAccepted', emitAccept).catch(() => {})
+  // App brought back to the front after answering: pick up a missed hand-off.
+  CapApp.addListener('resume', () => {
+    plugin.getPendingCall().then(r => emitAccept(r?.call)).catch(() => {})
+  })
+}
+
 // ---------------------------------------------------------------------------
 // Persist auth + API base for the native decline receiver
 // ---------------------------------------------------------------------------
@@ -101,12 +138,22 @@ export function bootstrapCallHandoff() {
   if (bootstrapped) return
   bootstrapped = true
 
+  if (Capacitor.getPlatform() === 'ios') {
+    wireNativeCalls(IOSCalls)
+    IOSCalls.addListener('callEnded', () => window.dispatchEvent(new Event('skali:native-hangup'))).catch(() => {})
+    IOSCalls.addListener('voipToken', ({ token }) => { voipToken = token; void registerVoip() }).catch(() => {})
+    IOSCalls.register?.().then(({ token }) => { if (token) { voipToken = token; void registerVoip() } }).catch(() => {})
+    supabase.auth.onAuthStateChange(() => { void registerVoip() })
+    return
+  }
+
   if (Capacitor.getPlatform() !== 'android') return
 
+  wireNativeCalls(AndroidCalls)
   const fromExtras = readIntentExtras()
 
   if (fromExtras) {
-    CallAcceptBus.emit(fromExtras)
+    emitAccept(fromExtras)
   }
 
   CapApp.addListener('appUrlOpen', ({ url }) => {
@@ -219,10 +266,24 @@ async function configureAndroidPush() {
     )
 
     await PushNotifications.register()
+    void askFullScreenCalls()
   } catch (error) {
     console.error('[Push] Android setup failed:', error)
     androidConfigured = false
   }
+}
+
+// Android 14+: without this permission incoming calls only vibrate and never light up the lock screen.
+async function askFullScreenCalls() {
+  try {
+    const p = AndroidCalls as any
+    const { allowed } = await p.canShowFullScreen()
+    if (allowed || localStorage.getItem('skali:fsi-asked')) return
+    localStorage.setItem('skali:fsi-asked', '1')
+    if (window.confirm('To see incoming calls on your lock screen like a normal phone call, allow Skali to show full screen notifications on the next screen.')) {
+      await p.openFullScreenSettings()
+    }
+  } catch { /* older app build */ }
 }
 
 // ---------------------------------------------------------------------------

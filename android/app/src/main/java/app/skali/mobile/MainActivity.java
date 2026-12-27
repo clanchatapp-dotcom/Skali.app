@@ -71,6 +71,11 @@ public class MainActivity extends BridgeActivity
             obj.put("media",       safeStr(intent, "media"));
             obj.put("call_id",     safeStr(intent, "call_id"));
 
+            // Reliable hand-off (works on cold and warm starts): the web app pulls / listens for it.
+            CallAudioPlugin.deliverAccept(safeStr(intent, "room"), safeStr(intent, "from_handle"), safeStr(intent, "media"));
+            // Answered on a locked phone: show the call over the lock screen, like a normal call.
+            if (android.os.Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true); }
+
             String js = "window.__SKALI_CALL_EXTRAS__ = " + obj.toString() + ";";
 
             // evaluateJavascript runs on the UI thread; the WebView is already

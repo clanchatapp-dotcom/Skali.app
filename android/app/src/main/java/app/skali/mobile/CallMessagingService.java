@@ -158,6 +158,20 @@ public class CallMessagingService
         NotificationManager nm = (NotificationManager)
                 ctx.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm != null) nm.notify(notifId, b.build());
+
+        // Light the screen up so the ringing call is visible, like a normal phone call.
+        try {
+            android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE);
+            if (pm != null && !pm.isInteractive()) {
+                @SuppressWarnings("deprecation")
+                android.os.PowerManager.WakeLock wl = pm.newWakeLock(
+                        android.os.PowerManager.SCREEN_BRIGHT_WAKE_LOCK | android.os.PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                        "skali:ring");
+                wl.acquire(20_000);
+            }
+        } catch (Exception e) {
+            Log.w(TAG, "wake screen failed: " + e.getMessage());
+        }
     }
 
     public static final String ACTION_STOP_RINGING = "app.skali.mobile.STOP_RINGING";

@@ -8,22 +8,27 @@
 import { registerPlugin, Capacitor } from '@capacitor/core'
 
 interface CallAudioPlugin {
-  startCall(): Promise<void>
+  startCall(options: { media: string }): Promise<void>
   endCall(): Promise<void>
   setSpeakerOn(options: { on: boolean }): Promise<void>
   stopRinging(): Promise<void>
 }
 
 const Plugin = registerPlugin<CallAudioPlugin>('CallAudio')
+// iPhone: CallKit bridge (phone-style call screen, screen-off near the ear).
+const IOSCalls = registerPlugin<{ startCall(o: { media: string }): Promise<void>; endCall(o: { room: string }): Promise<void> }>('CallKit')
+const isNativeIOS = () => Capacitor.getPlatform() === 'ios'
 
 export const isNativeAndroid = () => Capacitor.getPlatform() === 'android'
 
-export async function startCallAudio() {
+export async function startCallAudio(media: string = 'video') {
+  if (isNativeIOS()) { try { await IOSCalls.startCall({ media }) } catch { /* older build */ } return }
   if (!isNativeAndroid()) return
-  try { await Plugin.startCall() } catch { /* plugin missing on this build — ignore */ }
+  try { await Plugin.startCall({ media }) } catch { /* plugin missing on this build — ignore */ }
 }
 
-export async function endCallAudio() {
+export async function endCallAudio(room = '') {
+  if (isNativeIOS()) { try { await IOSCalls.endCall({ room }) } catch { /* older build */ } return }
   if (!isNativeAndroid()) return
   try { await Plugin.endCall() } catch { /* ignore */ }
 }

@@ -32,7 +32,7 @@ import {
   getToken,
   wsUserUrl
 } from '../lib/api'
-import { configurePush, CallAcceptBus } from '../lib/pushNotifications'
+import { configurePush, CallAcceptBus, iosCallKitActive } from '../lib/pushNotifications'
 import { Avatar } from '../lib/ui'
 import OnboardingTour from './OnboardingTour'
 import LiveAlertBanner from './LiveAlertBanner'
@@ -227,6 +227,8 @@ export default function Layout() {
             m.type ===
             'incoming_call'
           ) {
+            // iPhone shows its own phone-style (CallKit) ringing screen instead.
+            if (iosCallKitActive()) return
             setActiveCall(cur => {
               if (cur) return cur
 

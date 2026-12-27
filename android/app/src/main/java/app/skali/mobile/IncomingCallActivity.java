@@ -156,16 +156,6 @@ public class IncomingCallActivity extends Activity {
         open.putExtra(EXTRA_MEDIA,   media  == null ? "video" : media);
         open.putExtra(EXTRA_CALL_ID, callId == null ? "" : callId);
 
-        // Phone locked: ask to unlock first, then open the call in the app.
-        KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && km != null && km.isKeyguardLocked()) {
-            km.requestDismissKeyguard(this, new KeyguardManager.KeyguardDismissCallback() {
-                @Override public void onDismissSucceeded() { startActivity(open); finish(); }
-                @Override public void onDismissCancelled() { /* stay on the ringing screen */ }
-                @Override public void onDismissError() { startActivity(open); finish(); }
-            });
-            return;
-        }
         startActivity(open);
         finish();
     }

@@ -67,6 +67,8 @@ function CallScreen({
 
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  const hangRef = useRef(hangUp)
+  hangRef.current = hangUp
   // Close my call when the other person hangs up or leaves the room.
   useEffect(() => {
     const onClose = () => closeRef.current()
@@ -76,10 +78,14 @@ function CallScreen({
     const onData = (payload: Uint8Array) => {
       try { if (JSON.parse(new TextDecoder().decode(payload)).type === 'hangup') onClose() } catch { /* ignore */ }
     }
+    // Hung up from the iPhone's own call screen.
+    const onNative = () => hangRef.current()
+    window.addEventListener('skali:native-hangup', onNative)
     room.on(RoomEvent.ParticipantConnected, onJoin)
     room.on(RoomEvent.ParticipantDisconnected, onLeave)
     room.on(RoomEvent.DataReceived, onData)
     return () => {
+      window.removeEventListener('skali:native-hangup', onNative)
       room.off(RoomEvent.ParticipantConnected, onJoin)
       room.off(RoomEvent.ParticipantDisconnected, onLeave)
       room.off(RoomEvent.DataReceived, onData)
@@ -119,7 +125,7 @@ function CallScreen({
 
     // Route audio through the in-call stream on Android and sync the initial
     // speakerphone state with our UI toggle.
-    void startCallAudio().then(() => setCallSpeakerOn(speakerOn))
+    void startCallAudio(media).then(() => setCallSpeakerOn(speakerOn))
 
     const timer = window.setInterval(() => {
       if (connectedAtRef.current != null) {
@@ -347,7 +353,7 @@ export default function CallModal({
       }
       // Always restore the system audio mode / focus, whether the call ended
       // normally, via error, or because the modal was force-closed.
-      void endCallAudio()
+      void endCallAudio(room)
     }
   }, [room, peer, media])
 

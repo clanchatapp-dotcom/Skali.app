@@ -3327,6 +3327,7 @@ async def call_cancel(body: CallSignal, u: dict = Depends(get_current_user)):
 
 
 async def push_call_cancel_to_user(user_id: str, room: str):
+    await send_voip_push(user_id, {'type': 'call_cancelled', 'uuid': call_uuid(room), 'room': room})
     # Android: silent data push so a locked / closed phone stops ringing.
     if not _init_fcm():
         return
@@ -3452,11 +3453,16 @@ async def push_call_ring_to_user(user_id: str,
     """
     import uuid as _uuid_for_calls
     call_id = _uuid_for_calls.uuid4().hex
+    # iPhone: phone-style CallKit ring via a VoIP push (works with the app closed).
+    voip_ok = await send_voip_push(user_id, {
+        'type': 'incoming_call', 'uuid': call_uuid(room), 'room': room, 'media': media or 'video',
+        'from_handle': caller_handle or '', 'from_name': caller_name or caller_handle or ''})
     if not _init_fcm():
         return call_id
     try:
         from firebase_admin import messaging
-        tokens = [d['token'] async for d in db.device_tokens.find({'user_id': user_id})]
+        tokens = [d['token'] async for d in db.device_tokens.find({'user_id': user_id})
+                  if not (voip_ok and d.get('platform') == 'ios')]
         data = {
             'type':        'incoming_call',
             'room':        room,
@@ -3490,6 +3496,82 @@ async def push_call_ring_to_user(user_id: str,
     except Exception as e:
         log.info(f'push_call_ring_to_user failed: {e}')
     return call_id
+
+
+def call_uuid(room: str) -> str:
+    import uuid as _u
+    return str(_u.uuid5(_u.NAMESPACE_URL, 'skali-call:' + room)).upper()
+
+
+_apns_jwt = {'token': None, 'at': 0.0}
+
+
+def _apns_auth() -> Optional[str]:
+    key, kid, team = os.environ.get('APNS_KEY_P8'), os.environ.get('APNS_KEY_ID'), os.environ.get('APNS_TEAM_ID')
+    if not (key and kid and team):
+        return None
+    if not _apns_jwt['token'] or time.time() - _apns_jwt['at'] > 2400:
+        pem = key.replace('\\n', '\n').strip()
+        if 'BEGIN PRIVATE KEY' not in pem:
+            pem = '-----BEGIN PRIVATE KEY-----\n' + pem + '\n-----END PRIVATE KEY-----'
+        _apns_jwt['token'] = jwt.encode({'iss': team.strip(), 'iat': int(time.time())}, pem, algorithm='ES256',
+                                        headers={'kid': kid.strip()})
+        _apns_jwt['at'] = time.time()
+    return _apns_jwt['token']
+
+
+async def send_voip_push(user_id: str, payload: dict) -> bool:
+    # VoIP pushes go straight to Apple (Firebase can't send them); returns True if any phone got it.
+    try:
+        auth = _apns_auth()
+    except Exception as e:
+        log.info(f'APNs key invalid: {e}')
+        return False
+    if not auth:
+        return False
+    topic = (os.environ.get('IOS_BUNDLE_ID') or 'app.skali.mobile') + '.voip'
+    headers = {'authorization': f'bearer {auth}', 'apns-topic': topic, 'apns-push-type': 'voip',
+               'apns-priority': '10', 'apns-expiration': '0'}
+    sent = False
+    try:
+        async with httpx.AsyncClient(http2=True, timeout=10) as c:
+            async for d in db.voip_tokens.find({'user_id': user_id}):
+                for host in ('https://api.push.apple.com', 'https://api.sandbox.push.apple.com'):
+                    r = await c.post(f"{host}/3/device/{d['token']}", headers=headers, json=payload)
+                    if r.status_code == 200:
+                        sent = True
+                        break
+                    reason = (r.json() if r.content else {}).get('reason', '')
+                    if r.status_code == 410 or reason == 'Unregistered':
+                        await db.voip_tokens.delete_one({'_id': d['_id']})
+                        break
+                    if reason != 'BadDeviceToken':
+                        log.info(f'VoIP push failed: {r.status_code} {reason}')
+                        break
+    except Exception as e:
+        log.info(f'send_voip_push failed: {e}')
+    return sent
+
+
+class VoipRegister(BaseModel):
+    token: str
+
+
+@app.post('/api/push/voip-register')
+async def voip_register(body: VoipRegister, u: dict = Depends(get_current_user)):
+    tok = (body.token or '').strip()
+    if not tok:
+        raise HTTPException(400, 'Missing token')
+    await db.voip_tokens.delete_many({'token': tok, 'user_id': {'$ne': u['id']}})
+    await db.voip_tokens.update_one({'user_id': u['id'], 'token': tok},
+                                    {'$set': {'user_id': u['id'], 'token': tok,
+                                              'updated_at': datetime.now(timezone.utc).isoformat()}}, upsert=True)
+    # enabled = the server can actually send iPhone call rings (Apple key configured).
+    try:
+        enabled = bool(_apns_auth())
+    except Exception:
+        enabled = False
+    return {'ok': True, 'enabled': enabled}
 
 
 @app.post('/api/push/register')

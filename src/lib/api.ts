@@ -848,6 +848,9 @@ export const api = {
       body: j({ token, platform }),
     }),
 
+  registerVoip: (token: string) =>
+    req('/push/voip-register', { method: 'POST', body: j({ token }) }) as Promise<{ ok: boolean; enabled: boolean }>,
+
   pushClientError: (platform: string, error: string) =>
     req('/push/client-error', { method: 'POST', body: j({ platform, error }) }),
   pushTest: () => req('/push/test', { method: 'POST' }),

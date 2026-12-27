@@ -8,8 +8,14 @@ import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFocusRequest;
 import android.media.AudioManager;
+import android.net.Uri;
 import android.os.Build;
+import android.os.PowerManager;
+import android.provider.Settings;
 
+import androidx.core.content.ContextCompat;
+
+import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -46,6 +52,88 @@ public class CallAudioPlugin extends Plugin {
     private int previousMode = AudioManager.MODE_NORMAL;
     private boolean previousSpeakerOn = false;
     private boolean active = false;
+    private boolean audioOnly = false;
+    private PowerManager.WakeLock proximityLock;
+
+    // Answer tapped on the native ringing screen: hand the call to the web app.
+    private static CallAudioPlugin instance;
+    private static JSObject pendingCall;
+
+    @Override
+    public void load() { instance = this; }
+
+    public static void deliverAccept(String room, String peer, String media) {
+        JSObject o = new JSObject();
+        o.put("room", room);
+        o.put("peer", peer);
+        o.put("media", media);
+        pendingCall = o;
+        if (instance != null) instance.notifyListeners("callAccepted", o, true);
+    }
+
+    @PluginMethod
+    public void getPendingCall(final PluginCall call) {
+        JSObject r = new JSObject();
+        if (pendingCall != null) r.put("call", pendingCall);
+        pendingCall = null;
+        call.resolve(r);
+    }
+
+    // Android 14+: incoming calls only light up the lock screen with the full-screen permission.
+    @PluginMethod
+    public void canShowFullScreen(final PluginCall call) {
+        boolean ok = true;
+        if (Build.VERSION.SDK_INT >= 34) {
+            NotificationManager nm = (NotificationManager) getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+            ok = nm == null || nm.canUseFullScreenIntent();
+        }
+        JSObject r = new JSObject();
+        r.put("allowed", ok);
+        call.resolve(r);
+    }
+
+    @PluginMethod
+    public void openFullScreenSettings(final PluginCall call) {
+        try {
+            Intent i = Build.VERSION.SDK_INT >= 34
+                    ? new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, Uri.parse("package:" + getContext().getPackageName()))
+                    : new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getContext().getPackageName());
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(i);
+        } catch (Exception ignored) { }
+        call.resolve();
+    }
+
+    // Voice calls: screen goes dark when the phone is held to the ear.
+    private void setProximity(boolean on) {
+        try {
+            if (on) {
+                if (proximityLock == null) {
+                    PowerManager pm = (PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+                    if (pm == null || !pm.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK)) return;
+                    proximityLock = pm.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "skali:proximity");
+                }
+                if (!proximityLock.isHeld()) proximityLock.acquire(4 * 60 * 60 * 1000L);
+            } else if (proximityLock != null && proximityLock.isHeld()) {
+                proximityLock.release();
+            }
+        } catch (Exception ignored) { }
+    }
+
+    // Keeps the call alive with the screen off / app in the background, and lets it show over the lock screen.
+    private void setCallRunning(boolean on) {
+        Context ctx = getContext();
+        try {
+            Intent svc = new Intent(ctx, CallService.class);
+            if (on) ContextCompat.startForegroundService(ctx, svc);
+            else ctx.stopService(svc);
+        } catch (Exception ignored) { }
+        Activity act = getActivity();
+        if (act != null && Build.VERSION.SDK_INT >= 27) act.runOnUiThread(() -> {
+            act.setShowWhenLocked(on);
+            act.setTurnScreenOn(on);
+        });
+    }
 
     private AudioManager am() {
         if (audioManager == null && getContext() != null) {
@@ -96,6 +184,9 @@ public class CallAudioPlugin extends Plugin {
             }
 
             manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+            audioOnly = "audio".equals(call.getString("media", "video"));
+            setProximity(audioOnly);
+            setCallRunning(true);
             // Volume buttons control the call volume, not media.
             Activity act = getActivity();
             if (act != null) act.runOnUiThread(() -> act.setVolumeControlStream(AudioManager.STREAM_VOICE_CALL));
@@ -109,6 +200,8 @@ public class CallAudioPlugin extends Plugin {
     @PluginMethod
     public void endCall(final PluginCall call) {
         try {
+            setProximity(false);
+            setCallRunning(false);
             final AudioManager manager = am();
             if (manager == null) {
                 call.resolve();
@@ -154,6 +247,7 @@ public class CallAudioPlugin extends Plugin {
                 return;
             }
             boolean speaker = on != null && on;
+            setProximity(audioOnly && !speaker);
             if (Build.VERSION.SDK_INT >= 31) {
                 // Android 12+: pick the speaker or earpiece as the call output device.
                 int want = speaker ? AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;

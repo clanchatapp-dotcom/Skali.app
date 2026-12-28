@@ -74,6 +74,8 @@ public class CallMessagingService
 
     private void showIncomingCall(Map<String, String> data) {
         Context ctx = getApplicationContext();
+        // App open and on screen: it already shows its own ringing screen (one screen, like WhatsApp).
+        if (MainActivity.visible) return;
 
         String room    = orEmpty(data.get("room"));
         String handle  = orEmpty(data.get("from_handle"));

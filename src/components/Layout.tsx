@@ -336,8 +336,20 @@ export default function Layout() {
     const unsub = CallAcceptBus.subscribe(({ room, peer, media }) => {
       setIncoming(null)
       api.callAccept(peer, room).catch(() => {})
-      setActiveCall(cur => cur ?? { room, peer, media })
-      nav('/messages')
+      // Answered from the phone's call notification: start once the app is on screen (camera / mic need it).
+      const join = () => {
+        setActiveCall(cur => cur ?? { room, peer, media })
+        nav('/messages')
+      }
+      if (document.visibilityState === 'visible') join()
+      else {
+        const onVis = () => {
+          if (document.visibilityState !== 'visible') return
+          document.removeEventListener('visibilitychange', onVis)
+          join()
+        }
+        document.addEventListener('visibilitychange', onVis)
+      }
     })
 
     // Also wire up push notifications now that the user context is live.

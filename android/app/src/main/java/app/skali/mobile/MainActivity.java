@@ -45,6 +45,15 @@ public class MainActivity extends BridgeActivity
      * Called when IncomingCallActivity re-launches us via
      * FLAG_ACTIVITY_SINGLE_TOP while we are already running (warm start).
      */
+    // True while the app is on screen: the in-app ringing screen is used instead of the notification.
+    public static volatile boolean visible = false;
+
+    @Override
+    public void onResume() { super.onResume(); visible = true; }
+
+    @Override
+    public void onPause() { visible = false; super.onPause(); }
+
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);

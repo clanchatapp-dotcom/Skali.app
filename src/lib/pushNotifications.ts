@@ -54,11 +54,12 @@ type NativeCallPlugin = {
 const AndroidCalls = registerPlugin<NativeCallPlugin>('CallAudio')
 const IOSCalls = registerPlugin<NativeCallPlugin>('CallKit')
 
-let lastAccept = ''
+let lastAccept = { room: '', at: 0 }
 function emitAccept(d?: Partial<CallAcceptDetail> | null) {
   if (!d?.room || !d?.peer) return
-  if (lastAccept === d.room) return  // same answer delivered twice (event + pending)
-  lastAccept = d.room
+  // Same answer delivered twice (event + pending) within a few seconds. Rooms repeat per pair, so never block later calls.
+  if (lastAccept.room === d.room && Date.now() - lastAccept.at < 5000) return
+  lastAccept = { room: d.room, at: Date.now() }
   CallAcceptBus.emit({ room: d.room, peer: d.peer, media: (d.media === 'audio' ? 'audio' : 'video') })
 }
 

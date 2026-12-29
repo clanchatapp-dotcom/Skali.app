@@ -6,7 +6,8 @@ android {
     defaultConfig {
         applicationId "app.skali.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
+        // Google Play requires API 36 (set here so CI build steps cannot lower it).
+        targetSdkVersion 36
         // Google Play needs a higher number for every upload: CI passes the build number.
         versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger())
         versionName "1.0"

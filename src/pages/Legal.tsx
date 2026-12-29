@@ -2,7 +2,7 @@ import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ArrowLeft, FileText, Shield, Users, Cookie } from 'lucide-react'
 
 // Skali legal documents. These are the launch-safe baseline policies referenced from
-// the sign-in screen and Settings. Company: Skali Ltd. Contact: privacy@skaliapp.com.
+// the sign-in screen and Settings. Company: Skali Ltd. Contact: tamskali@outlook.com.
 // Keep in sync with the published versions on skaliapp.com.
 
 const LAST_UPDATED = '24 September 2026'
@@ -21,20 +21,20 @@ const DOCS = {
       ['Moderation & enforcement', 'We operate a strike and report system. Access to private data for lawful moderation or legal requests is strictly limited, requires a documented basis, and is recorded in an immutable audit log. We are not an end-to-end encrypted service.'],
       ['Termination & appeals', 'You can delete your account at any time from Settings. Enforcement decisions may be appealed within 12 months, except zero-tolerance terminations.'],
       ['Liability', 'Skali is provided "as is". To the extent permitted by law we are not liable for indirect or consequential loss. Nothing limits liability that cannot be limited by law.'],
-      ['Changes & contact', 'We may update these Terms and will note the date above. Questions: legal@skaliapp.com.'],
+      ['Changes & contact', 'We may update these Terms and will note the date above. Questions: tamskali@outlook.com.'],
     ],
   },
   privacy: {
     title: 'Privacy Policy',
     icon: Shield,
     body: [
-      ['Controller', 'Skali Ltd is the data controller. We are registered with the UK Information Commissioner\u2019s Office (ICO). Contact our data team at privacy@skaliapp.com.'],
+      ['Controller', 'Skali Ltd is the data controller. We are registered with the UK Information Commissioner\u2019s Office (ICO). Contact our data team at tamskali@outlook.com.'],
       ['What we collect', 'Account details (email, display name, date of birth/age band, handle), content you create, relationships (follows, inner circle), device/push tokens, and limited technical logs. We store your age-verification status \u2014 never your identity documents.'],
       ['How we use it', 'To run the service, keep the community safe, process payments (via our payment partners), and meet legal obligations. We do not sell your personal data.'],
       ['Direct messages', 'DMs are encrypted at rest (AES-256-GCM). Skali holds the key and can decrypt messages only for lawful moderation or a valid legal request. Every such access is logged. Skali is not marketed as end-to-end encrypted.'],
       ['Age & identity verification', 'Identity and age checks are performed by third-party providers (e.g. Yoti, OneID). We receive only a pass/fail status and store that status \u2014 we do not retain the underlying documents.'],
       ['Sharing', 'We share data with processors who host and secure the platform (e.g. cloud storage, payment PSPs, verification providers) under contract, and with authorities where legally required.'],
-      ['Your rights', 'You may access, correct, export or delete your data, and object to certain processing. Delete your account any time from Settings. To exercise rights contact privacy@skaliapp.com; you may also complain to the ICO.'],
+      ['Your rights', 'You may access, correct, export or delete your data, and object to certain processing. Delete your account any time from Settings. To exercise rights contact tamskali@outlook.com; you may also complain to the ICO.'],
       ['Retention', 'We keep data while your account is active and for as long as needed for legal, safety and accounting purposes, then delete or anonymise it.'],
       ['International transfers', 'Where data is processed outside the UK/EEA we use appropriate safeguards (e.g. UK/EU standard contractual clauses).'],
     ],
@@ -60,7 +60,7 @@ const DOCS = {
       ['Session & preferences', 'A session token keeps you signed in on this device. Display preferences (theme, accent, text size) are stored locally so the app looks the way you left it.'],
       ['Analytics', 'If we introduce privacy-respecting, aggregate analytics in future, we will update this policy and, where required, ask for your consent first.'],
       ['Managing storage', 'You can clear this data by signing out or clearing your browser/app storage. Doing so will sign you out.'],
-      ['Contact', 'Questions about cookies: privacy@skaliapp.com.'],
+      ['Contact', 'Questions about cookies: tamskali@outlook.com.'],
     ],
   },
 } as const

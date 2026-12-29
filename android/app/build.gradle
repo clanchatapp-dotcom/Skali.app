@@ -7,7 +7,8 @@ android {
         applicationId "app.skali.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        // Google Play needs a higher number for every upload: CI passes the build number.
+        versionCode((System.getenv('ANDROID_VERSION_CODE') ?: '1').toInteger())
         versionName "1.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -25,10 +26,21 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
+        // Google Play upload key: only present in the Play release build (from GitHub secrets).
+        if (System.getenv('ANDROID_UPLOAD_KEYSTORE')) {
+            upload {
+                storeFile file(System.getenv('ANDROID_UPLOAD_KEYSTORE'))
+                storeType 'pkcs12'
+                storePassword System.getenv('ANDROID_UPLOAD_STORE_PASSWORD')
+                keyAlias System.getenv('ANDROID_UPLOAD_KEY_ALIAS')
+                keyPassword System.getenv('ANDROID_UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
     buildTypes {
         release {
             minifyEnabled false
+            if (System.getenv('ANDROID_UPLOAD_KEYSTORE')) signingConfig signingConfigs.upload
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }
